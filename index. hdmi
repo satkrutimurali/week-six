@@ -1,0 +1,2388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Forge — Three-Agent Game Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #0F1115;
+    --panel: #171A21;
+    --panel-2: #1E222B;
+    --line: #2B3040;
+    --text: #EDEFF4;
+    --text-soft: #9AA1B2;
+    --action: #FF5A4E;
+    --action-soft: #3A1F1D;
+    --sensory: #4ED6C0;
+    --sensory-soft: #163330;
+    --multi: #7C9CFF;
+    --multi-soft: #1E2440;
+    --orchestrator: #FFC857;
+    --warn: #FF6B6B;
+    --warn-soft: #3A1E1E;
+    --good: #4ED67E;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--ink); color: var(--text); font-family: 'IBM Plex Sans', sans-serif; }
+  h1, h2, h3, .display { font-family: 'Space Grotesk', sans-serif; }
+  .mono { font-family: 'IBM Plex Mono', monospace; }
+
+  #globalErrorBanner {
+    display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 999;
+    background: var(--warn); color: #1a0e0e; font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px; padding: 10px 16px; line-height: 1.5;
+  }
+  #globalErrorBanner.show { display: block; }
+  #globalErrorBanner button { margin-left: 10px; background: rgba(0,0,0,0.2); border: none; color: #1a0e0e; border-radius: 4px; padding: 2px 8px; cursor: pointer; font-family: inherit; }
+
+  #cookieBanner {
+    display: none; position: fixed; bottom: 0; left: 0; right: 0; z-index: 998;
+    background: var(--panel); border-top: 1px solid var(--line);
+    padding: 14px 20px; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+    box-shadow: 0 -4px 16px rgba(0,0,0,0.3);
+  }
+  #cookieBanner.show { display: flex; }
+  #cookieBanner p { margin: 0; font-size: 12px; color: var(--text-soft); line-height: 1.5; max-width: 640px; }
+  #cookieBanner .cookie-actions { display: flex; gap: 8px; flex-shrink: 0; }
+  #cookieBanner button { border-radius: 7px; padding: 9px 15px; font-size: 12.5px; cursor: pointer; font-weight: 600; }
+  #cookieDecline { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); }
+  #cookieAccept { background: var(--orchestrator); border: none; color: #211a05; }
+
+  #historyList { padding: 8px; max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .history-item { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; background: var(--panel-2); }
+  .history-item:hover { border-color: var(--text-soft); }
+  .history-item .h-desc { font-size: 12px; font-weight: 600; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .history-item .h-meta { display: flex; align-items: center; gap: 6px; font-size: 9.5px; color: var(--text-soft); font-family: 'IBM Plex Mono', monospace; }
+  .history-item .h-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+
+  .agent-card .usage-count { font-size: 9.5px; color: var(--text-soft); font-family: 'IBM Plex Mono', monospace; margin-top: 6px; }
+
+  /* ---------- Sign-in ---------- */
+  #signInOverlay {
+    position: fixed; inset: 0; z-index: 60;
+    background: radial-gradient(circle at 30% 15%, #1c2130, var(--ink) 70%);
+    display: flex; align-items: center; justify-content: center; padding: 16px; overflow-y: auto;
+  }
+  #signInCard {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    max-width: 620px; width: 100%; max-height: 95vh; padding: 22px 28px;
+    display: flex; flex-direction: column; overflow-y: auto;
+  }
+  #signInCard .eyebrow { color: var(--orchestrator); font-size: 10px; letter-spacing: 2px; text-transform: uppercase; font-family: 'IBM Plex Mono', monospace; font-weight: 600; }
+  #signInCard h1 { margin: 4px 0 6px; font-size: 22px; }
+  #signInCard .sub { color: var(--text-soft); font-size: 11.5px; line-height: 1.5; margin: 0 0 14px; }
+
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 11.5px; font-weight: 600; margin-bottom: 5px; }
+  .field input[type=text] {
+    width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line);
+    font-family: 'IBM Plex Sans', sans-serif; font-size: 13.5px; background: var(--panel-2); color: var(--text);
+  }
+  .field input:focus { outline: 2px solid var(--orchestrator); outline-offset: 1px; }
+
+  #pickerTabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .picker-tab {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+    padding: 7px 4px; border-radius: 8px; border: 2px solid var(--line); background: var(--panel-2);
+    cursor: pointer; font-size: 10px; font-weight: 600; color: var(--text-soft);
+  }
+  .picker-tab .tab-emoji { display: block; width: 20px; height: 20px; }
+  .picker-tab.active { border-color: var(--tab-color, var(--orchestrator)); color: var(--text); background: rgba(255,255,255,0.04); }
+
+  .avatar-grid { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; margin-bottom: 14px; }
+  .avatar-tile {
+    aspect-ratio: 1; border-radius: 8px; border: 2px solid var(--line); background: var(--panel-2);
+    display: flex; align-items: center; justify-content: center; font-size: 19px; cursor: pointer;
+  }
+  .avatar-tile:hover { border-color: var(--text-soft); }
+  .avatar-tile.selected { border-color: var(--orchestrator); background: rgba(255,200,87,0.12); }
+
+  #squadPreview { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+  .squad-title { font-size: 11.5px; font-weight: 700; margin-bottom: 7px; color: var(--text-soft); }
+  #squadRow { display: flex; gap: 8px; }
+  .squad-badge {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 6px 2px; border-radius: 8px; border: 2px solid var(--squad-color, var(--line));
+    background: rgba(255,255,255,0.03); font-size: 9px; font-weight: 600; color: var(--text-soft);
+  }
+  .squad-badge .squad-emoji { display: block; width: 24px; height: 24px; animation: pop 0.35s ease; }
+  @keyframes pop { 0% { transform: scale(0.5); opacity:0.3; } 60% { transform: scale(1.15); } 100% { transform: scale(1); opacity:1; } }
+
+  #signInSubmit {
+    width: 100%; margin-top: 2px; background: var(--orchestrator); color: #211a05; border: none;
+    padding: 12px; border-radius: 9px; font-weight: 700; font-size: 14px; cursor: pointer; flex-shrink: 0;
+  }
+  #signInSubmit:hover { filter: brightness(0.95); }
+
+  /* ---------- Settings ---------- */
+  #settingsOverlay {
+    position: fixed; inset: 0; background: rgba(4,5,8,0.72); display: none;
+    align-items: center; justify-content: center; z-index: 70; padding: 20px;
+  }
+  #settingsOverlay.show { display: flex; }
+  #settingsCard { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; max-width: 460px; width: 100%; padding: 26px; }
+  #settingsCard h2 { margin: 0 0 4px; font-size: 19px; }
+  #settingsCard .sub { color: var(--text-soft); font-size: 12.5px; margin: 0 0 16px; line-height: 1.55; }
+  #settingsCard .warn-box { background: var(--warn-soft); border: 1px solid var(--warn); color: #ffb3b3; border-radius: 7px; padding: 9px 11px; font-size: 11.5px; line-height: 1.5; margin-bottom: 16px; }
+  #settingsCard .field input[type=text], #settingsCard .field input[type=password] {
+    width: 100%; padding: 9px 11px; border-radius: 7px; border: 1px solid var(--line);
+    font-family: 'IBM Plex Sans', sans-serif; font-size: 13.5px; background: var(--panel-2); color: var(--text);
+  }
+  #settingsClose {
+    width: 100%; margin-top: 6px; background: var(--orchestrator); color: #211a05; border: none;
+    border-radius: 8px; padding: 12px; font-weight: 700; font-size: 14px; cursor: pointer;
+  }
+  #settingsSkip { width: 100%; margin-top: 8px; background: transparent; border: none; color: var(--text-soft); font-size: 12px; cursor: pointer; text-decoration: underline; }
+  .local-preset { flex: 1; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 8px; font-size: 12.5px; cursor: pointer; }
+  .local-preset:hover { border-color: var(--text-soft); }
+  .local-preset.sel { border-color: var(--orchestrator); background: rgba(255,200,87,0.1); }
+  .field-note { font-size: 10.5px; color: var(--text-soft); margin-top: 4px; line-height: 1.4; }
+  #settingsStatus { font-size: 11px; color: var(--text-soft); margin-top: 10px; }
+
+  /* ---------- App shell ---------- */
+  #app { display: none; min-height: 100vh; }
+  #app.show { display: block; }
+  #topBar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  #topBar .brand { display: flex; align-items: center; gap: 10px; }
+  #topBar .brand .avatar-badge { width: 34px; height: 34px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  #topBar h1 { font-size: 17px; margin: 0; }
+  #topBar .userTag { font-size: 11.5px; color: var(--text-soft); }
+  #resetProfileBtn { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 8px 13px; font-size: 12px; cursor: pointer; }
+  .mode-badge { font-size: 10.5px; font-weight: 700; padding: 5px 10px; border-radius: 20px; }
+  .mode-badge.live { background: rgba(78,214,126,0.15); color: var(--good); border: 1px solid var(--good); }
+  .mode-badge.templates { background: rgba(255,107,107,0.12); color: #ff9b9b; border: 1px solid #ff6b6b66; }
+  #resetProfileBtn:hover { border-color: var(--text-soft); }
+
+  #layout { display: grid; grid-template-columns: 230px minmax(0,1fr) 270px; gap: 14px; padding: 16px 20px 40px; max-width: 1440px; margin: 0 auto; }
+  @media (max-width: 1100px) { #layout { grid-template-columns: 1fr; } }
+
+  .column { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .column-header { padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 10.5px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-soft); font-family: 'IBM Plex Mono', monospace; }
+
+  /* Agent roster */
+  #agentList { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .agent-card { border-radius: 10px; padding: 12px; border: 1px solid var(--line); background: var(--panel-2); }
+  .agent-card .row { display: flex; align-items: center; gap: 10px; }
+  .agent-card .avatar { width: 36px; height: 36px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 19px; flex-shrink: 0; }
+  .agent-card.action .avatar { background: var(--action-soft); }
+  .agent-card.sensory .avatar { background: var(--sensory-soft); }
+  .agent-card.multi .avatar { background: var(--multi-soft); }
+  .agent-card .name { font-weight: 700; font-size: 13.5px; }
+  .agent-card .role { font-size: 10.5px; color: var(--text-soft); margin-top: 1px; }
+  .agent-card.active { box-shadow: 0 0 0 2px var(--orchestrator); }
+  .agent-card p.blurb { font-size: 11px; color: var(--text-soft); margin: 8px 0 0; line-height: 1.5; }
+  .agent-card.disabled { opacity: 0.45; }
+  .agent-toggle { position: relative; width: 34px; height: 19px; flex-shrink: 0; margin-left: auto; cursor: pointer; }
+  .agent-toggle input { opacity: 0; width: 0; height: 0; }
+  .agent-toggle .track { position: absolute; inset: 0; background: #4a4f5e; border-radius: 20px; transition: background 0.15s ease; }
+  .agent-toggle .knob { position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; background: #fff; border-radius: 50%; transition: transform 0.15s ease; }
+  .agent-toggle input:checked + .track { background: var(--good); }
+  .agent-toggle input:checked ~ .knob { transform: translateX(15px); }
+
+  /* Agent trace (instruction + answer per step) */
+  .trace-instruction, .trace-answer { display: block; margin-top: 4px; padding: 5px 7px; border-radius: 5px; font-size: 10px; line-height: 1.5; background: rgba(255,255,255,0.03); }
+  .trace-instruction .k, .trace-answer .k { font-weight: 700; opacity: 0.7; margin-right: 4px; }
+
+  /* Reasoning log */
+  #reasoningLog { padding: 12px; max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; }
+  .log-entry { border-left: 3px solid var(--line); padding: 5px 9px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; line-height: 1.5; color: #C6CBDA; background: rgba(255,255,255,0.02); }
+  .log-entry .tag { display: block; font-weight: 700; margin-bottom: 2px; }
+  .log-entry.orchestrator { border-color: var(--orchestrator); }
+  .log-entry.orchestrator .tag { color: var(--orchestrator); }
+  .log-entry.action { border-color: var(--action); }
+  .log-entry.action .tag { color: var(--action); }
+  .log-entry.sensory { border-color: var(--sensory); }
+  .log-entry.sensory .tag { color: var(--sensory); }
+  .log-entry.multi { border-color: var(--multi); }
+  .log-entry.multi .tag { color: var(--multi); }
+  #logEmpty { padding: 16px 12px; color: #5C6479; font-size: 12px; line-height: 1.6; }
+
+  /* Main panel */
+  #mainPanel { padding: 18px; }
+  #mainPanel .sub { color: var(--text-soft); font-size: 12.5px; line-height: 1.6; margin: 4px 0 16px; }
+  #promptRow { display: flex; gap: 10px; margin-bottom: 8px; }
+  #gamePrompt {
+    flex: 1; padding: 12px 14px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--text); font-size: 14px; font-family: 'IBM Plex Sans', sans-serif;
+  }
+  #gamePrompt:focus { outline: 2px solid var(--orchestrator); outline-offset: 1px; }
+  #generateBtn { background: var(--orchestrator); color: #211a05; border: none; border-radius: 9px; padding: 0 20px; font-weight: 700; font-size: 13.5px; cursor: pointer; }
+  #generateBtn:hover { filter: brightness(0.95); }
+  #generateBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  #suggestRow { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+  .suggest-chip { background: var(--panel-2); border: 1px solid var(--line); border-radius: 20px; padding: 5px 12px; font-size: 11.5px; cursor: pointer; }
+  .suggest-chip:hover { border-color: var(--text-soft); }
+
+  #genErrorSlot { background: var(--warn-soft); border: 1px solid var(--warn); color: #ffb3b3; border-radius: 8px; padding: 10px 13px; font-size: 12.5px; line-height: 1.5; display: none; margin-bottom: 16px; white-space: pre-wrap; }
+
+  #resultArea { display: none; }
+  #resultMeta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .route-chip { font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; padding: 4px 10px; border-radius: 20px; font-weight: 600; }
+  .route-chip.action { background: var(--action-soft); color: var(--action); }
+  .route-chip.sensory { background: var(--sensory-soft); color: var(--sensory); }
+  .route-chip.multi { background: var(--multi-soft); color: var(--multi); }
+  .route-arrow { color: var(--text-soft); font-size: 12px; }
+
+  #multiplayerNote { background: var(--multi-soft); border: 1px solid var(--multi); color: #cdd8ff; border-radius: 8px; padding: 9px 12px; font-size: 11.5px; line-height: 1.5; margin-bottom: 12px; display: none; }
+
+  #gameFrameWrap { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #000; }
+  #gameFrame { width: 100%; height: 560px; border: 0; display: block; background: #000; }
+
+  #resultActions { display: flex; gap: 10px; margin-top: 12px; }
+  button.secondary { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 9px 15px; font-size: 12.5px; cursor: pointer; }
+  button.secondary:hover { border-color: var(--text-soft); }
+
+  .loading-row { display: flex; align-items: center; gap: 10px; padding: 14px 0; color: var(--text-soft); font-size: 13px; }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--orchestrator); border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+  <div id="globalErrorBanner"></div>
+
+  <div id="cookieBanner">
+    <p>Game Forge can remember your profile and saved games on <strong>this device</strong>, using your browser's local storage — not third-party tracking cookies, nothing sent anywhere. If you decline, everything still works, it just won't be remembered next time.</p>
+    <div class="cookie-actions">
+      <button id="cookieDecline">Decline</button>
+      <button id="cookieAccept">Accept &amp; remember me</button>
+    </div>
+  </div>
+
+  <!-- ===================== SIGN-IN ===================== -->
+  <div id="signInOverlay">
+    <div id="signInCard">
+      <div class="eyebrow">Before you begin</div>
+      <h1>Welcome to Game Forge</h1>
+      <p class="sub">Type what game you want and three agents build <strong>that exact game</strong> — but only with a connected LLM. Without one, it can only match your request to one of a handful of pre-built templates, not truly build what you describe. Original avatars only, no licensed characters. Your name and avatars are remembered on this device (not your LLM key — that stays in-memory only). <span class="mono" style="opacity:0.4;">build r17</span></p>
+
+      <form id="signInForm">
+        <div class="field">
+          <label for="playerName">Your name</label>
+          <input type="text" id="playerName" placeholder="What should we call you?">
+        </div>
+
+        <div id="pickerTabs"></div>
+        <div class="avatar-grid" id="activeAvatarGrid"></div>
+
+        <div id="squadPreview">
+          <div class="squad-title">🎉 Your Squad</div>
+          <div id="squadRow"></div>
+        </div>
+
+        <button type="submit" id="signInSubmit">Enter Game Forge</button>
+        <div id="signInError" style="display:none; margin-top:12px; background:var(--warn-soft); border:1px solid var(--warn); color:#ffb3b3; border-radius:7px; padding:9px 12px; font-size:12px; line-height:1.5;"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================== SETTINGS (this is the real setup step — without it, requests only match to templates, they aren't actually built) ===================== -->
+  <div id="settingsOverlay">
+    <div id="settingsCard">
+      <h2>Connect an LLM — this is what makes it actually build your game</h2>
+      <p class="sub">This is the whole point of the app: type any game and have it genuinely built, not matched to something pre-made. Without a connection here, requests can only be routed to one of a handful of existing templates — close-ish, never exactly what you typed. By default this stays in-memory only and clears on reload \u2014 you can opt in below to have it remembered instead.</p>
+      <div class="warn-box">Type the plain endpoint URL directly yourself. Never paste it from a link someone sent you, especially an email/notification-style link — if you can't confirm the destination matches what's shown, don't use it.</div>
+      <div class="field">
+        <label>Running a local server?</label>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="local-preset" id="presetOllama" data-url="http://localhost:11434/v1/chat/completions" data-model="llama3.2">Ollama</button>
+          <button type="button" class="local-preset" id="presetLMStudio" data-url="http://localhost:1234/v1/chat/completions" data-model="local-model">LM Studio</button>
+        </div>
+        <div class="field-note">Fills in the usual default address for that server \u2014 adjust the model name to whatever you actually have loaded. Local servers usually don't need an API key.</div>
+      </div>
+      <div class="field">
+        <label for="cfgEndpoint">Endpoint URL</label>
+        <input type="text" id="cfgEndpoint" placeholder="http://localhost:11434/v1/chat/completions">
+      </div>
+      <div class="field">
+        <label for="cfgKey">API Key <span style="opacity:0.6; font-weight:400;">(optional \u2014 leave blank for most local servers)</span></label>
+        <input type="password" id="cfgKey" placeholder="Bearer token, if your server needs one">
+      </div>
+      <div class="field">
+        <label for="cfgModel">Model</label>
+        <input type="text" id="cfgModel" placeholder="e.g. llama3.2, class-chat-model">
+      </div>
+      <div class="field" id="rememberRow">
+        <label style="display:flex; align-items:flex-start; gap:8px; font-weight:400; cursor:pointer;">
+          <input type="checkbox" id="rememberApiKey" style="margin-top:2px;">
+          <span>Remember this connection on this device, so I don't have to re-enter it every visit.</span>
+        </label>
+        <div class="field-note" style="color:#ffb3b3;">This stores your key in plain text in this browser's local storage \u2014 not encrypted. Anyone with access to this browser profile could read it. Don't enable this on a shared or public computer.</div>
+      </div>
+      <button id="settingsClose">Save &amp; close</button>
+      <button id="settingsSkip">Continue without one (template-matching only, not real generation)</button>
+      <button id="forgetApiKeyBtn" style="display:none; width:100%; margin-top:8px; background:transparent; border:none; color:var(--text-soft); font-size:12px; cursor:pointer; text-decoration:underline;">Forget saved connection</button>
+      <div id="settingsStatus"></div>
+    </div>
+  </div>
+
+  <!-- ===================== APP ===================== -->
+  <div id="app">
+    <div id="topBar">
+      <div class="brand">
+        <div class="avatar-badge" id="topBarAvatar"></div>
+        <div>
+          <h1>Game Forge</h1>
+          <div class="userTag" id="topBarUserTag"></div>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span class="mono" style="font-size:9px; opacity:0.35;">build r17</span>
+        <span id="modeBadge" class="mode-badge"></span>
+        <button id="resetProfileBtn">Change profile</button>
+        <button id="settingsBtn">⚙ Connect LLM</button>
+      </div>
+    </div>
+
+    <div id="layout">
+      <div>
+        <div class="column" style="margin-bottom:14px;">
+          <div class="column-header">Agent Roster</div>
+          <div id="agentList"></div>
+        </div>
+        <div class="column">
+          <div class="column-header">My Games <span id="gamesCount" style="opacity:0.6;"></span></div>
+          <div id="historyList"><div id="historyEmpty" style="padding:16px 12px; color:#5C6479; font-size:12px; line-height:1.6;">Games you generate will show up here to revisit.</div></div>
+        </div>
+      </div>
+
+      <div class="column">
+        <div class="column-header">Game Request</div>
+        <div id="mainPanel">
+          <p class="sub">Type any game you can describe. With an LLM connected (⚙ button, top right), the agents genuinely build <strong>that game</strong>. Without one, this can only match your words to an existing template — connect one for the real experience.</p>
+          <div id="suggestRow">
+            <div class="suggest-chip" data-q="A fast reflex-based racing game">🏎 Racing game</div>
+            <div class="suggest-chip" data-q="A calm, relaxing game about popping colorful bubbles with satisfying sound">🫧 Calm bubble popper</div>
+            <div class="suggest-chip" data-q="A two player dress-up competition game where we both style an outfit and compare">👗 Dress-up vs. game</div>
+            <div class="suggest-chip" data-q="A fast paced two-player local multiplayer sword duel">⚔ Local duel game</div>
+            <div class="suggest-chip" data-q="A calming two player game where we race the clock to collect glowing orbs for points">✨ All 3 agents: glow race</div>
+          </div>
+          <div id="promptRow">
+            <input type="text" id="gamePrompt" placeholder="e.g. a fast racing game, or a calm sensory game, or a 2-player dress up battle">
+            <button id="generateBtn">Generate</button>
+          </div>
+          <div id="genLoading" style="display:none;"></div>
+          <div id="genErrorSlot"></div>
+
+          <div id="resultArea">
+            <div id="resultMeta"></div>
+            <div id="multiplayerNote">🎮 Multiplayer here means <strong>vs a bot</strong> or <strong>local same-device</strong> — a static web page still can't connect you with a remote player over the internet without a backend server, but many of these now offer a real bot opponent as an alternative to needing a second person.</div>
+            <div id="gameFrameWrap"><iframe id="gameFrame" sandbox="allow-scripts" title="Generated game"></iframe></div>
+            <div id="resultActions">
+              <button class="secondary" id="downloadGameBtn">Download this game</button>
+              <button class="secondary" id="regenerateBtn">Try again</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="column">
+        <div class="column-header">Agent Trace</div>
+        <div id="reasoningLog"><div id="logEmpty">Describe a game and the full agent-by-agent trace \u2014 instruction in, answer out \u2014 will show up here.</div></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const BUILD_STAMP = 'gameforge-2026-08-13-r1';
+  window.addEventListener('error', (e) => {
+    const el = document.getElementById('globalErrorBanner');
+    if (!el) return;
+    el.innerHTML = 'Error: ' + (e.message || 'unknown') + ' (line ' + (e.lineno || '?') + ') — ' + BUILD_STAMP + ' <button onclick="this.parentElement.classList.remove(\'show\')">Dismiss</button>';
+    el.classList.add('show');
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const el = document.getElementById('globalErrorBanner');
+    if (!el) return;
+    const msg = e.reason && e.reason.message ? e.reason.message : String(e.reason);
+    el.innerHTML = 'Error: ' + msg + ' — ' + BUILD_STAMP + ' <button onclick="this.parentElement.classList.remove(\'show\')">Dismiss</button>';
+    el.classList.add('show');
+  });
+</script>
+<script>
+(function () {
+  // ============================================================
+  // Original SVG fruit avatars — simple shapes with a drawn-on face
+  // (dot eyes + smile), not licensed/copyrighted characters, not emoji.
+  // ============================================================
+  const FRUITS = [
+    { id: 'apple', color: '#FF5A4E', shape: 'circle', accent: 'leaf', accentColor: '#4CAF50', expr: 'happy' },
+    { id: 'orange', color: '#FF9F1C', shape: 'circle', accent: 'leaf', accentColor: '#4CAF50', expr: 'sleepy' },
+    { id: 'grape', color: '#8E5FE0', shape: 'grapecluster', accent: 'stem', accentColor: '#6B3FA0', expr: 'wink' },
+    { id: 'blueberry', color: '#5B7FE0', shape: 'circle', accent: 'crown', accentColor: '#3A4F9E', expr: 'surprised' },
+    { id: 'cherry', color: '#D6273B', shape: 'cherrydouble', accent: 'none', expr: 'happy' },
+    { id: 'kiwi', color: '#8BC34A', shape: 'kiwislice', accent: 'none', expr: 'sleepy' },
+    { id: 'coconut', color: '#EDE0D0', shape: 'coconut', accent: 'none', expr: 'surprised' },
+    { id: 'tomato', color: '#FF6347', shape: 'circle', accent: 'star', accentColor: '#4CAF50', expr: 'silly' },
+    { id: 'watermelon', color: '#FF6B81', shape: 'watermelon', accent: 'none', expr: 'star' },
+    { id: 'strawberry', color: '#FF4D6D', shape: 'strawberry', accent: 'crown', accentColor: '#4CAF50', expr: 'wink' },
+    { id: 'lemon', color: '#FFE066', shape: 'citrus', accent: 'leaf', accentColor: '#8BC34A', expr: 'happy' },
+    { id: 'lime', color: '#9ACD32', shape: 'citrus', accent: 'leaf', accentColor: '#4CAF50', expr: 'sleepy' },
+    { id: 'peach', color: '#FFB199', shape: 'peach', accent: 'leaf', accentColor: '#6FCF97', expr: 'wink' },
+    { id: 'mango', color: '#FFC93C', shape: 'mango', accent: 'leaf', accentColor: '#4CAF50', expr: 'silly' },
+    { id: 'pineapple', color: '#FFD23F', shape: 'pineapple', accent: 'spikes', accentColor: '#4CAF50', expr: 'star' },
+    { id: 'avocado', color: '#7FB069', shape: 'avocado', accent: 'stem', accentColor: '#4CAF50', expr: 'happy' },
+    { id: 'pear', color: '#C9DB74', shape: 'pear', accent: 'leaf', accentColor: '#4CAF50', expr: 'sleepy' },
+    { id: 'banana', color: '#FFE066', shape: 'banana', accent: 'none', expr: 'surprised' }
+  ];
+  function getFruit(id) { return FRUITS.find(f => f.id === id) || FRUITS[0]; }
+
+  function shadeColor(hex, amt) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = Math.max(0, Math.min(255, (n >> 16) + amt));
+    const g = Math.max(0, Math.min(255, ((n >> 8) & 0xFF) + amt));
+    const b = Math.max(0, Math.min(255, (n & 0xFF) + amt));
+    return '#' + (0x1000000 + r * 0x10000 + g * 0x100 + b).toString(16).slice(1);
+  }
+
+  function fruitAvatarSVG(id) {
+    const f = getFruit(id);
+    const dark = shadeColor(f.color, -35);
+    let body = '', extra = '', faceCx = 20, faceCy = 22, faceScale = 1;
+
+    switch (f.shape) {
+      case 'oval':
+        body = `<ellipse cx="20" cy="21" rx="15" ry="17" fill="${f.color}" stroke="${dark}" stroke-width="1"/>`;
+        break;
+      case 'citrus':
+        body = `<ellipse cx="20" cy="21" rx="15" ry="17" fill="${f.color}" stroke="${dark}" stroke-width="1"/>
+                 <ellipse cx="20" cy="4" rx="3" ry="2" fill="${f.color}"/><ellipse cx="20" cy="38" rx="3" ry="2" fill="${f.color}"/>`;
+        break;
+      case 'banana':
+        body = `<path d="M9 30 Q6 14 20 8 Q31 6 33 13 Q28 11 23 15 Q13 21 12 31 Z" fill="${f.color}" stroke="${dark}" stroke-width="1"/>
+                 <path d="M30 8 Q33 8 33 12 Q31 11 29 10 Z" fill="#8B6B2E"/>`;
+        faceCx = 19; faceCy = 20;
+        break;
+      case 'watermelon':
+        body = `<circle cx="20" cy="21" r="16" fill="${f.color}" stroke="${dark}" stroke-width="1"/>
+                 <path d="M8 12 Q20 6 32 12" stroke="#2E7D32" stroke-width="3" fill="none" stroke-linecap="round"/>
+                 <path d="M6 18 Q20 10 34 18" stroke="#2E7D32" stroke-width="2.5" fill="none" stroke-linecap="round" opacity="0.7"/>
+                 <circle cx="8" cy="20" r="1" fill="#2E2E2E"/><circle cx="32" cy="20" r="1" fill="#2E2E2E"/>
+                 <circle cx="9" cy="28" r="1" fill="#2E2E2E"/><circle cx="31" cy="28" r="1" fill="#2E2E2E"/>`;
+        break;
+      case 'strawberry':
+        body = `<path d="M20 4 C10 4 4 14 6 22 C8 32 14 37 20 37 C26 37 32 32 34 22 C36 14 30 4 20 4 Z" fill="${f.color}" stroke="${dark}" stroke-width="1"/>
+                 <ellipse cx="13" cy="18" rx="1" ry="1.4" fill="#FFE066" transform="rotate(-20 13 18)"/>
+                 <ellipse cx="20" cy="14" rx="1" ry="1.4" fill="#FFE066"/>
+                 <ellipse cx="27" cy="18" rx="1" ry="1.4" fill="#FFE066" transform="rotate(20 27 18)"/>
+                 <ellipse cx="15" cy="28" rx="1" ry="1.4" fill="#FFE066" transform="rotate(-15 15 28)"/>
+                 <ellipse cx="25" cy="28" rx="1" ry="1.4" fill="#FFE066" transform="rotate(15 25 28)"/>`;
+        faceCy = 23;
+        break;
+      case 'pineapple':
+        body = `<ellipse cx="20" cy="22" rx="14" ry="16" fill="${f.color}" stroke="${dark}" stroke-width="1"/>
+                 <path d="M8 12 L32 30 M8 20 L32 8 M8 30 L26 10 M14 8 L32 22" stroke="${dark}" stroke-width="1" opacity="0.4"/>`;
+        break;
+      case 'kiwislice':
+        body = `<circle cx="20" cy="21" r="16" fill="#5B3A1F" stroke="${dark}" stroke-width="1"/>
+                 <circle cx="20" cy="21" r="13" fill="${f.color}"/>
+                 <circle cx="20" cy="21" r="10" fill="#DCEFC5"/>
+                 <circle cx="12" cy="13" r="0.9" fill="#2E2E2E"/><circle cx="28" cy="13" r="0.9" fill="#2E2E2E"/>
+                 <circle cx="12" cy="29" r="0.9" fill="#2E2E2E"/><circle cx="28" cy="29" r="0.9" fill="#2E2E2E"/>`;
+        break;
+      case 'cherrydouble':
+        body = `<path d="M17 6 Q19 0 24 2" stroke="#4CAF50" stroke-width="1.6" fill="none"/>
+                 <path d="M17 6 Q13 10 14 16" stroke="#6B3F1F" stroke-width="1.6" fill="none"/>
+                 <path d="M17 6 Q23 9 26 15" stroke="#6B3F1F" stroke-width="1.6" fill="none"/>
+                 <circle cx="12" cy="24" r="9" fill="${f.color}" stroke="${dark}" stroke-width="1"/>
+                 <circle cx="27" cy="24" r="9" fill="${f.color}" stroke="${dark}" stroke-width="1"/>`;
+        faceCx = 27; faceCy = 24; faceScale = 0.72;
+        extra = `<circle cx="9" cy="21" r="1.4" fill="#fff" opacity="0.35"/>`;
+        break;
+      case 'grapecluster':
+        body = `<rect x="18" y="1" width="3" height="7" rx="1.5" fill="${f.accentColor}"/>
+                 <circle cx="13" cy="16" r="6" fill="${f.color}" stroke="${dark}" stroke-width="0.8"/>
+                 <circle cx="27" cy="16" r="6" fill="${f.color}" stroke="${dark}" stroke-width="0.8"/>
+                 <circle cx="20" cy="12" r="6.5" fill="${f.color}" stroke="${dark}" stroke-width="0.8"/>
+                 <circle cx="13" cy="27" r="6.5" fill="${f.color}" stroke="${dark}" stroke-width="0.8"/>
+                 <circle cx="27" cy="27" r="6.5" fill="${f.color}" stroke="${dark}" stroke-width="0.8"/>
+                 <circle cx="20" cy="24" r="7.5" fill="${f.color}" stroke="${dark}" stroke-width="1"/>`;
+        faceCx = 20; faceCy = 24; faceScale = 0.62;
+        break;
+      case 'pear':
+        body = `<circle cx="20" cy="14" r="8" fill="${f.color}" stroke="${dark}" stroke-width="0.8"/>
+                 <circle cx="20" cy="27" r="12.5" fill="${f.color}" stroke="${dark}" stroke-width="1"/>`;
+        faceCy = 28; faceScale = 0.85;
+        break;
+      case 'peach':
+        body = `<ellipse cx="20" cy="21" rx="15" ry="16" fill="${f.color}" stroke="${dark}" stroke-width="1"/>
+                 <path d="M20 6 Q18 20 20 36" stroke="${dark}" stroke-width="1" opacity="0.35" fill="none"/>`;
+        break;
+      case 'mango':
+        body = `<ellipse cx="20" cy="21" rx="15" ry="17" fill="${f.color}" stroke="${dark}" stroke-width="1" transform="rotate(-10 20 21)"/>
+                 <ellipse cx="14" cy="16" rx="7" ry="9" fill="#FF6F59" opacity="0.55" transform="rotate(-20 14 16)"/>`;
+        break;
+      case 'avocado':
+        body = `<ellipse cx="20" cy="22" rx="14" ry="17" fill="${f.color}" stroke="${dark}" stroke-width="1"/>
+                 <ellipse cx="20" cy="26" rx="7" ry="7.5" fill="#B5651D"/>`;
+        faceCy = 17; faceScale = 0.85;
+        break;
+      case 'coconut':
+        body = `<circle cx="20" cy="21" r="16" fill="${f.color}" stroke="${dark}" stroke-width="1"/>
+                 <circle cx="11" cy="14" r="0.9" fill="#B8A98C"/><circle cx="16" cy="10" r="0.9" fill="#B8A98C"/>
+                 <circle cx="27" cy="12" r="0.9" fill="#B8A98C"/><circle cx="31" cy="18" r="0.9" fill="#B8A98C"/>
+                 <circle cx="9" cy="22" r="0.9" fill="#B8A98C"/><circle cx="29" cy="27" r="0.9" fill="#B8A98C"/>`;
+        break;
+      default:
+        body = `<circle cx="20" cy="21" r="16" fill="${f.color}" stroke="${dark}" stroke-width="1"/>`;
+    }
+
+    let accent = '';
+    if (f.accent === 'leaf') accent = `<ellipse cx="26" cy="6" rx="6" ry="3" fill="${f.accentColor}" transform="rotate(-30 26 6)"/>`;
+    else if (f.accent === 'stem') accent = `<rect x="18" y="1" width="3" height="8" rx="1.5" fill="${f.accentColor}"/>`;
+    else if (f.accent === 'crown') accent = `<path d="M20 3 L23 9 L17 9 Z M13 4 L17 9 M27 4 L23 9" stroke="${f.accentColor}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    else if (f.accent === 'spikes') accent = `<path d="M14 6 L20 -3 L26 6 M9 10 L16 1 M31 10 L24 1" stroke="${f.accentColor}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+    else if (f.accent === 'star') accent = `<path d="M20 2 L21.5 5.5 L25 6 L22.5 8.5 L23 12 L20 10 L17 12 L17.5 8.5 L15 6 L18.5 5.5 Z" fill="${f.accentColor}"/>`;
+
+    // Expression templates — genuinely different eyes/mouths per fruit, not one face recolored.
+    // Eye shine (a small white highlight inside each dark eye) is the actual cue that reads as
+    // "happy/alive" rather than flat — a solid dark dot alone tends to read as blank or sad.
+    const cx = faceCx, cy = faceCy, s = faceScale;
+    const L = cx - 5.5 * s, R = cx + 5.5 * s;
+    const shineDot = (ex, ey, r) => `<circle cx="${ex - r * 0.35}" cy="${ey - r * 0.35}" r="${r * 0.4}" fill="#fff"/>`;
+    let face;
+    if (f.expr === 'sleepy') {
+      face = `<path d="M${L - 3.2} ${cy} Q${L} ${cy - 4 * s} ${L + 3.2} ${cy}" stroke="#222" stroke-width="${2 * s}" fill="none" stroke-linecap="round"/>
+              <path d="M${R - 3.2} ${cy} Q${R} ${cy - 4 * s} ${R + 3.2} ${cy}" stroke="#222" stroke-width="${2 * s}" fill="none" stroke-linecap="round"/>
+              <path d="M${cx - 5} ${cy + 5 * s} Q${cx} ${cy + 9.5 * s} ${cx + 5} ${cy + 5 * s}" stroke="#222" stroke-width="${2 * s}" fill="none" stroke-linecap="round"/>`;
+    } else if (f.expr === 'wink') {
+      face = `<circle cx="${L}" cy="${cy}" r="${3 * s}" fill="#222"/>${shineDot(L, cy, 3 * s)}
+              <path d="M${R - 3.2} ${cy} Q${R} ${cy - 3.3 * s} ${R + 3.2} ${cy}" stroke="#222" stroke-width="${2 * s}" fill="none" stroke-linecap="round"/>
+              <path d="M${cx - 5.5} ${cy + 5 * s} Q${cx} ${cy + 10 * s} ${cx + 5.5} ${cy + 3.5 * s}" stroke="#222" stroke-width="${2 * s}" fill="none" stroke-linecap="round"/>`;
+    } else if (f.expr === 'surprised') {
+      face = `<circle cx="${L}" cy="${cy}" r="${3.4 * s}" fill="#222"/>${shineDot(L, cy, 3.4 * s)}
+              <circle cx="${R}" cy="${cy}" r="${3.4 * s}" fill="#222"/>${shineDot(R, cy, 3.4 * s)}
+              <ellipse cx="${cx}" cy="${cy + 6.5 * s}" rx="${2 * s}" ry="${2.6 * s}" fill="#222"/>`;
+    } else if (f.expr === 'star') {
+      const starEye = (ex, ey) => `<path d="M${ex} ${ey - 2.8 * s} L${ex + 1} ${ey - 0.8 * s} L${ex + 2.8 * s} ${ey} L${ex + 1} ${ey + 0.8 * s} L${ex} ${ey + 2.8 * s} L${ex - 1} ${ey + 0.8 * s} L${ex - 2.8 * s} ${ey} L${ex - 1} ${ey - 0.8 * s} Z" fill="#222"/>`;
+      face = starEye(L, cy) + starEye(R, cy) + `<path d="M${cx - 5.5} ${cy + 5 * s} Q${cx} ${cy + 10.5 * s} ${cx + 5.5} ${cy + 5 * s}" stroke="#222" stroke-width="${2 * s}" fill="none" stroke-linecap="round"/>`;
+    } else if (f.expr === 'silly') {
+      face = `<circle cx="${L}" cy="${cy}" r="${3 * s}" fill="#222"/>${shineDot(L, cy, 3 * s)}
+              <circle cx="${R}" cy="${cy}" r="${3 * s}" fill="#222"/>${shineDot(R, cy, 3 * s)}
+              <path d="M${cx - 5.5} ${cy + 5 * s} Q${cx} ${cy + 9 * s} ${cx + 5.5} ${cy + 5 * s}" stroke="#222" stroke-width="${2 * s}" fill="none" stroke-linecap="round"/>
+              <ellipse cx="${cx}" cy="${cy + 9 * s}" rx="${1.8 * s}" ry="${2.3 * s}" fill="#FF8FA3"/>`;
+    } else {
+      face = `<circle cx="${L}" cy="${cy}" r="${3 * s}" fill="#222"/>${shineDot(L, cy, 3 * s)}
+              <circle cx="${R}" cy="${cy}" r="${3 * s}" fill="#222"/>${shineDot(R, cy, 3 * s)}
+              <path d="M${cx - 6.5} ${cy + 5 * s} Q${cx} ${cy + 11.5 * s} ${cx + 6.5} ${cy + 5 * s}" stroke="#222" stroke-width="${2 * s}" fill="none" stroke-linecap="round"/>`;
+    }
+    const blush = `<ellipse cx="${cx - 9.5 * s}" cy="${cy + 3.5 * s}" rx="${2.6 * s}" ry="${1.7 * s}" fill="#ff6b85" opacity="0.55"/>
+                    <ellipse cx="${cx + 9.5 * s}" cy="${cy + 3.5 * s}" rx="${2.6 * s}" ry="${1.7 * s}" fill="#ff6b85" opacity="0.55"/>`;
+    const shine = `<ellipse cx="13" cy="12" rx="5" ry="3.2" fill="#fff" opacity="0.3" transform="rotate(-25 13 12)"/>`;
+
+    return `<svg viewBox="0 0 40 40" width="100%" height="100%" style="display:block;">${body}${extra}${accent}${shine}${face}${blush}</svg>`;
+  }
+
+  let profile = { name: '', avatars: { player: 'strawberry', action: 'apple', sensory: 'grape', multi: 'watermelon' } };
+  // Runtime-only, never hardcoded. Empty until the user fills in Settings themselves.
+  let apiConfig = { endpoint: '', key: '', model: '' };
+  let agentEnabled = { action: true, sensory: true, multi: true };
+
+  const AGENTS = {
+    action: { name: 'Agent 1 — Action', color: 'action', blurb: 'Fast, skill-based games: reflex challenges, obstacles, scoring, chase and speed mechanics.' },
+    sensory: { name: 'Agent 2 — Sensory', color: 'sensory', blurb: 'Calm, exploratory games: satisfying feedback, color and sound, no fail-states, low pressure.' },
+    multi: { name: 'Agent 3 — Multiplayer', color: 'multi', blurb: 'Same-device local multiplayer: split controls or turn-based head-to-head play.' }
+  };
+
+  // ============================================================
+  // Theme detection — pulls a color/emoji/label from keywords in the
+  // user's text so templates feel customized, not just generic.
+  // ============================================================
+  const THEMES = [
+    { keys: ['car', 'race', 'racing', 'speed', 'drive'], emoji: '\ud83c\udfce\ufe0f', color: '#FF5A4E', label: 'Speed' },
+    { keys: ['space', 'star', 'rocket', 'alien', 'galaxy'], emoji: '\ud83d\ude80', color: '#7C9CFF', label: 'Space' },
+    { keys: ['ocean', 'water', 'sea', 'wave', 'fish'], emoji: '\ud83c\udf0a', color: '#4ED6C0', label: 'Ocean' },
+    { keys: ['forest', 'nature', 'tree', 'garden', 'plant'], emoji: '\ud83c\udf3f', color: '#6FCF97', label: 'Forest' },
+    { keys: ['fire', 'lava', 'volcano', 'dragon'], emoji: '\ud83d\udd25', color: '#FF8A5B', label: 'Fire' },
+    { keys: ['ice', 'snow', 'winter', 'frost'], emoji: '\u2744\ufe0f', color: '#8FD9FF', label: 'Frost' },
+    { keys: ['candy', 'sweet', 'sugar', 'dessert'], emoji: '\ud83c\udf6c', color: '#FF8FC7', label: 'Candy' },
+    { keys: ['dress', 'style', 'fashion', 'outfit'], emoji: '\ud83d\udc57', color: '#E27DFF', label: 'Style' },
+    { keys: ['bubble', 'soap', 'pop'], emoji: '\ud83e\udee7', color: '#8FD9FF', label: 'Bubble' },
+    { keys: ['slime', 'squish', 'squishy', 'jelly', 'goo'], emoji: '\ud83e\udee0', color: '#7ED957', label: 'Slime' }
+  ];
+  function detectTheme(text) {
+    const lower = text.toLowerCase();
+    for (const t of THEMES) {
+      if (t.keys.some(k => lower.includes(k))) return t;
+    }
+    return { emoji: '\u2b50', color: '#FFC857', label: 'Arcade' };
+  }
+
+  // ============================================================
+  // Orchestrator — keyword-based routing
+  // ============================================================
+  const ACTION_KEYWORDS = ['race', 'racing', 'action', 'shoot', 'fight', 'battle', 'run', 'jump', 'platformer', 'speed', 'car', 'chase', 'dodge', 'reflex', 'duel', 'combat', 'arcade', 'obstacle'];
+  const SENSORY_KEYWORDS = ['sensory', 'calm', 'relax', 'zen', 'fidget', 'chill', 'ambient', 'meditative', 'soothing', 'satisfying', 'bubble', 'color match', 'texture', 'peaceful', 'gentle', 'slime', 'squish', 'squishy', 'stim', 'stimulator', 'stimming', 'asmr', 'oddly satisfying', 'jelly', 'squeeze', 'stretchy'];
+  const SLIME_KEYWORDS = ['slime', 'squish', 'squishy', 'jelly', 'squeeze', 'stretchy'];
+  const MULTIPLAYER_KEYWORDS = ['multiplayer', 'two player', '2 player', '2-player', 'versus', ' vs ', 'together', 'with a friend', 'dress up', 'dress to impress', 'party game', 'co-op', 'coop', 'compete', 'turn based', 'turn-based', 'head to head', 'local multiplayer', 'both of us', 'we both'];
+  const CLICK_TARGET_KEYWORDS = ['shoot', 'aim', 'target', 'click', 'tap'];
+  const DRESSUP_KEYWORDS = ['dress up', 'dress-up', 'dress to impress', 'style an outfit', 'style a doll', 'outfit', 'doll', 'fashion show', 'stylist', 'wardrobe'];
+
+  function classifyRequest(text) {
+    const lower = text.toLowerCase();
+    const hits = [];
+    if (ACTION_KEYWORDS.some(kw => lower.includes(kw))) hits.push('action');
+    if (SENSORY_KEYWORDS.some(kw => lower.includes(kw))) hits.push('sensory');
+    if (MULTIPLAYER_KEYWORDS.some(kw => lower.includes(kw))) hits.push('multi');
+    if (hits.length === 0) hits.push('action'); // sensible default rather than blocking
+    return hits;
+  }
+
+  // ============================================================
+  // Game templates — real, tested, self-contained HTML/JS games.
+  // Themed by color/emoji/label pulled from the request text.
+  // ============================================================
+  function pageShell(title, theme, bodyStyle, bodyHTML, script) {
+    const bgDark = shadeColor(theme.color, -90);
+    const bgMid = shadeColor(theme.color, -75);
+    return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${title}</title><style>
+      html,body{margin:0;height:100%;background:radial-gradient(circle at 30% 20%, ${bgMid}, ${bgDark} 75%);color:#fff;font-family:sans-serif;overflow:hidden;}
+      #hud{position:absolute;top:10px;left:12px;font-size:14px;font-weight:700;z-index:2;}
+      #msg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;z-index:3;font-size:20px;font-weight:700;}
+      button.gbtn{background:${theme.color};color:#111;border:none;padding:10px 18px;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;margin-top:10px;}
+      ${bodyStyle}
+    </style></head><body>${bodyHTML}<script>${script}<\/script></body></html>`;
+  }
+
+  // ============================================================
+  // Shared canvas animation toolkit, embedded into every generated
+  // game via toString() (each game runs in its own isolated script
+  // context, so this has to travel with the code, not just be
+  // referenced). Real drawn characters with faces, particle trails
+  // and bursts, and impact screen-shake — instead of a single emoji
+  // glyph standing in for the player.
+  // ============================================================
+  function shadeC(hex, amt) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = Math.max(0, Math.min(255, (n >> 16) + amt));
+    const g = Math.max(0, Math.min(255, ((n >> 8) & 0xFF) + amt));
+    const b = Math.max(0, Math.min(255, (n & 0xFF) + amt));
+    return '#' + (0x1000000 + r * 0x10000 + g * 0x100 + b).toString(16).slice(1);
+  }
+  function drawCharacter(ctx, x, y, r, color, time, squishAmt) {
+    const breathe = 1 + Math.sin(time / 260) * 0.045;
+    const sq = squishAmt || 0;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(breathe * (1 + sq), (1 / breathe) * (1 - sq));
+    const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.15, 0, 0, r);
+    grad.addColorStop(0, shadeC(color, 55));
+    grad.addColorStop(1, color);
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = grad; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = Math.max(1.5, r * 0.06); ctx.stroke();
+    ctx.fillStyle = '#222';
+    ctx.beginPath(); ctx.arc(-r * 0.32, -r * 0.08, r * 0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(r * 0.32, -r * 0.08, r * 0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(-r * 0.38, -r * 0.16, r * 0.05, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(r * 0.26, -r * 0.16, r * 0.05, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#222'; ctx.lineWidth = Math.max(1.5, r * 0.09); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, r * 0.02, r * 0.36, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
+    ctx.restore();
+  }
+  function makeParticlePool() {
+    const particles = [];
+    return {
+      spawn(x, y, color, count) {
+        for (let i = 0; i < (count || 8); i++) {
+          const ang = Math.random() * Math.PI * 2, spd = 1 + Math.random() * 3;
+          particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1, color, size: 2 + Math.random() * 3 });
+        }
+      },
+      update() {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx; p.y += p.vy; p.vy += 0.08; p.life -= 0.025;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+      },
+      draw(ctx) {
+        particles.forEach(p => {
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+      }
+    };
+  }
+  function makeShaker() {
+    let frames = 0, mag = 0;
+    return {
+      trigger(m) { frames = 12; mag = m || 6; },
+      apply(ctx) {
+        if (frames > 0) {
+          frames--;
+          ctx.translate((Math.random() - 0.5) * mag * (frames / 12), (Math.random() - 0.5) * mag * (frames / 12));
+        }
+      }
+    };
+  }
+  const CHAR_TOOLKIT_JS = shadeC.toString() + '\n' + drawCharacter.toString() + '\n' + makeParticlePool.toString() + '\n' + makeShaker.toString();
+
+  function drawCar(ctx, x, y, w, h, color, angle) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(angle || 0);
+    const grad = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+    grad.addColorStop(0, shadeC(color, 40)); grad.addColorStop(1, shadeC(color, -20));
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 6); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = 'rgba(180,220,255,0.85)';
+    ctx.beginPath(); ctx.roundRect(-w / 2 + 4, -h / 2 + 6, w - 8, h * 0.32, 3); ctx.fill();
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(-w / 2 - 2, -h / 2 + 4, 4, h * 0.28);
+    ctx.fillRect(w / 2 - 2, -h / 2 + 4, 4, h * 0.28);
+    ctx.fillRect(-w / 2 - 2, h / 2 - h * 0.28 - 4, 4, h * 0.28);
+    ctx.fillRect(w / 2 - 2, h / 2 - h * 0.28 - 4, 4, h * 0.28);
+    ctx.restore();
+  }
+  const RACE_TOOLKIT_JS = CHAR_TOOLKIT_JS + '\n' + drawCar.toString();
+
+  function racingGameTemplate(theme, desc) {
+    const body = `<div id="hud">Race the bot to the finish \u2014 \u2191 speed up, \u2190\u2192 steer</div>
+      <canvas id="c"></canvas>
+      <div id="progressWrap" style="position:absolute; top:32px; right:12px; width:130px; z-index:2;">
+        <div style="font-size:9.5px; opacity:0.85; margin-bottom:2px;">YOU</div>
+        <div style="background:rgba(255,255,255,0.25); border-radius:6px; height:7px; margin-bottom:6px; overflow:hidden;"><div id="pBar" style="background:${theme.color}; height:100%; width:0%;"></div></div>
+        <div style="font-size:9.5px; opacity:0.85; margin-bottom:2px;">BOT</div>
+        <div style="background:rgba(255,255,255,0.25); border-radius:6px; height:7px; overflow:hidden;"><div id="bBar" style="background:#e8e8e8; height:100%; width:0%;"></div></div>
+      </div>
+      <div id="msg" style="display:none;"><div id="msgText"></div><button class="gbtn" id="restartBtn">Race Again</button></div>`;
+    const style = `#c{display:block;width:100%;height:100%;background:#3a3a3a;}`;
+    const script = `
+      ${RACE_TOOLKIT_JS}
+      const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+      function resize(){canvas.width=canvas.clientWidth;canvas.height=canvas.clientHeight;} resize(); window.addEventListener('resize',resize);
+      const particles=makeParticlePool(), shaker=makeShaker();
+      const FINISH=3000;
+      let player,bot,traffic,keys={},roadOffset=0,gameOver=false,loopId=0,deathFrames=0,trafficTimer=0;
+      window.addEventListener('keydown',e=>keys[e.key]=true);
+      window.addEventListener('keyup',e=>keys[e.key]=false);
+      function reset(){
+        player={x:canvas.width/2, speed:2, dist:0, crashFlash:0};
+        bot={dist:0, wobble:0, wobbleTarget:0};
+        traffic=[]; roadOffset=0; gameOver=false; deathFrames=0; trafficTimer=0;
+        document.getElementById('msg').style.display='none';
+        document.getElementById('pBar').style.width='0%'; document.getElementById('bBar').style.width='0%';
+        loopId++; loop(loopId);
+      }
+      function spawnTraffic(){
+        const roadX=canvas.width*0.15, roadW=canvas.width*0.7;
+        const laneX = roadX + 30 + Math.random()*(roadW-60);
+        traffic.push({x:laneX, y:-40, w:26, h:44, color: shadeC('${theme.color}', Math.random()<0.5?60:-60)});
+      }
+      function loop(id){
+        if(id!==loopId) return;
+        particles.update();
+        ctx.save(); shaker.apply(ctx);
+        ctx.clearRect(-20,-20,canvas.width+40,canvas.height+40);
+        const roadX=canvas.width*0.15, roadW=canvas.width*0.7;
+        ctx.fillStyle='#4a7c3f'; ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.fillStyle='#3a3a3a'; ctx.fillRect(roadX,0,roadW,canvas.height);
+        ctx.strokeStyle='rgba(255,255,255,0.65)'; ctx.lineWidth=4; ctx.setLineDash([24,20]);
+        ctx.lineDashOffset=-roadOffset;
+        ctx.beginPath();
+        for(let lx=1; lx<3; lx++){ const lineX=roadX+roadW*lx/3; ctx.moveTo(lineX,0); ctx.lineTo(lineX,canvas.height); }
+        ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle='#fff'; ctx.lineWidth=5;
+        ctx.beginPath(); ctx.moveTo(roadX,2); ctx.lineTo(roadX+roadW,2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(roadX,canvas.height-2); ctx.lineTo(roadX+roadW,canvas.height-2); ctx.stroke();
+
+        if(!gameOver){
+          if(keys['ArrowUp']||keys['w']) player.speed=Math.min(6.5, player.speed+0.15);
+          else player.speed=Math.max(2, player.speed-0.08);
+          if(keys['ArrowDown']||keys['s']) player.speed=Math.max(0.6, player.speed-0.25);
+          if(keys['ArrowLeft']||keys['a']) player.x-=4.5;
+          if(keys['ArrowRight']||keys['d']) player.x+=4.5;
+          player.x=Math.max(roadX+18, Math.min(roadX+roadW-18, player.x));
+          player.dist += player.speed;
+          roadOffset += player.speed*3;
+
+          bot.wobble += (bot.wobbleTarget-bot.wobble)*0.02;
+          if(Math.random()<0.01) bot.wobbleTarget=(Math.random()-0.5)*1.2;
+          bot.dist += Math.max(1.6, 3.7 + Math.sin(performance.now()/900)*0.6 + bot.wobble);
+
+          trafficTimer++; if(trafficTimer>Math.max(35,60-player.speed*3)){ spawnTraffic(); trafficTimer=0; }
+          traffic.forEach(t=>t.y += player.speed*3);
+          traffic=traffic.filter(t=>t.y<canvas.height+60);
+          if(player.crashFlash>0) player.crashFlash-=0.05;
+          for(const t of traffic){
+            if(Math.abs(player.x-t.x)<28 && Math.abs(canvas.height*0.74-t.y)<32 && player.crashFlash<=0){
+              player.crashFlash=1; player.speed=Math.max(1,player.speed-3); shaker.trigger(7);
+              particles.spawn(player.x, canvas.height*0.74, '#fff', 14);
+            }
+          }
+        }
+
+        traffic.forEach(t=>drawCar(ctx,t.x,t.y,t.w,t.h,t.color,Math.PI));
+        const gap=bot.dist-player.dist;
+        const botScreenY=canvas.height*0.74-gap*0.5;
+        if(botScreenY>-60 && botScreenY<canvas.height+60){
+          const botX=roadX+roadW/2+Math.sin(performance.now()/700)*roadW*0.28;
+          drawCar(ctx, botX, botScreenY, 30, 50, '#e6e6e6', Math.PI);
+        }
+        drawCar(ctx, player.x, canvas.height*0.74, 32, 54, player.crashFlash>0?'#fff':'${theme.color}', Math.PI);
+        particles.draw(ctx);
+        ctx.restore();
+
+        document.getElementById('pBar').style.width=Math.min(100,player.dist/FINISH*100)+'%';
+        document.getElementById('bBar').style.width=Math.min(100,bot.dist/FINISH*100)+'%';
+
+        if(!gameOver && (player.dist>=FINISH || bot.dist>=FINISH)){
+          gameOver=true; deathFrames=30;
+          const won = player.dist>=bot.dist;
+          setTimeout(()=>{
+            document.getElementById('msgText').textContent = won ? '\ud83c\udfc1 You win the race!' : '\ud83c\udfc1 The Bot wins \u2014 so close! Try again?';
+            document.getElementById('msg').style.display='block';
+          }, 280);
+        }
+        if(gameOver){ deathFrames--; if(deathFrames<=0) return; }
+        requestAnimationFrame(()=>loop(id));
+      }
+      document.getElementById('restartBtn').addEventListener('click', reset);
+      reset();
+    `;
+    return pageShell(theme.label + ' Race', theme, style, body, script);
+  }
+
+  function runnerGameTemplate(theme, desc) {
+    const body = `<div id="hud">Score: <span id="score">0</span></div><canvas id="c"></canvas>
+      <div id="msg" style="display:none;"><div id="msgText"></div><button class="gbtn" id="restartBtn">Restart</button></div>`;
+    const style = `#c{display:block;width:100%;height:100%;background:linear-gradient(180deg,${shadeColor(theme.color, -90)},${shadeColor(theme.color, -70)});}`;
+    const script = `
+      ${CHAR_TOOLKIT_JS}
+      const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+      function resize(){canvas.width=canvas.clientWidth;canvas.height=canvas.clientHeight;}
+      resize(); window.addEventListener('resize',resize);
+      const particles=makeParticlePool(), shaker=makeShaker();
+      let player={x:80,y:0,w:34,h:34}, obstacles=[], score=0, speed=3.2, alive=true, keys={}, trailTimer=0, deathFrames=0, loopId=0, myLoopId=0;
+      window.addEventListener('keydown',e=>{keys[e.key]=true;});
+      window.addEventListener('keyup',e=>{keys[e.key]=false;});
+      function reset(){ obstacles=[]; score=0; speed=3.2; alive=true; deathFrames=0; player.y=canvas.height/2;
+        document.getElementById('msg').style.display='none'; document.getElementById('score').textContent='0';
+        loopId++; myLoopId=loopId; loop(myLoopId); }
+      function spawn(){ const h=30+Math.random()*60; obstacles.push({x:canvas.width+20,y:Math.random()*(canvas.height-h),w:26,h:h,spin:0}); }
+      let spawnTimer=0;
+      function loop(id){
+        if (id !== loopId) return; // a newer loop (from restart) has taken over — let this one die quietly
+        particles.update();
+        if(!alive){
+          deathFrames--;
+          ctx.save(); shaker.apply(ctx);
+          ctx.clearRect(-20,-20,canvas.width+40,canvas.height+40);
+          const grad0=ctx.createLinearGradient(0,0,0,0);
+          obstacles.forEach(o=>{ ctx.save(); ctx.translate(o.x+o.w/2,o.y+o.h/2); ctx.rotate(o.spin); ctx.fillStyle='${theme.color}'; ctx.fillRect(-o.w/2,-o.h/2,o.w,o.h); ctx.restore(); });
+          particles.draw(ctx);
+          ctx.restore();
+          if (deathFrames > 0) requestAnimationFrame(()=>loop(id));
+          return;
+        }
+        ctx.save(); shaker.apply(ctx);
+        ctx.clearRect(-20,-20,canvas.width+40,canvas.height+40);
+        if(keys['ArrowUp']||keys['w']) player.y-=5;
+        if(keys['ArrowDown']||keys['s']) player.y+=5;
+        player.y=Math.max(0,Math.min(canvas.height-player.h,player.y));
+        trailTimer++; if(trailTimer>3){ particles.spawn(player.x+2, player.y+player.h/2, '${theme.color}', 1); trailTimer=0; }
+        drawCharacter(ctx, player.x+player.w/2, player.y+player.h/2, player.w/2, '${theme.color}', performance.now());
+        spawnTimer++; if(spawnTimer>Math.max(28,70-speed*4)){ spawn(); spawnTimer=0; }
+        obstacles.forEach(o=>{
+          o.x-=speed; o.spin+=0.03;
+          ctx.save(); ctx.translate(o.x+o.w/2,o.y+o.h/2); ctx.rotate(o.spin);
+          const grad=ctx.createLinearGradient(-o.w/2,-o.h/2,o.w/2,o.h/2);
+          grad.addColorStop(0, shadeC('${theme.color}', 30)); grad.addColorStop(1, shadeC('${theme.color}', -30));
+          ctx.fillStyle=grad;
+          const rr=Math.min(8,o.w/3,o.h/3);
+          ctx.beginPath(); ctx.roundRect(-o.w/2,-o.h/2,o.w,o.h,rr); ctx.fill();
+          ctx.strokeStyle='rgba(0,0,0,0.2)'; ctx.lineWidth=1.5; ctx.stroke();
+          ctx.restore();
+        });
+        obstacles=obstacles.filter(o=>o.x+o.w>0);
+        particles.draw(ctx);
+        for(const o of obstacles){
+          if(player.x<o.x+o.w && player.x+player.w>o.x && player.y<o.y+o.h && player.y+player.h>o.y){
+            alive=false; deathFrames=26; shaker.trigger(9); particles.spawn(player.x+player.w/2, player.y+player.h/2, '#fff', 22);
+          }
+        }
+        score+=1; speed+=0.002; document.getElementById('score').textContent=Math.floor(score/5);
+        ctx.restore();
+        if(!alive){ setTimeout(()=>{ document.getElementById('msgText').textContent='Game over \u2014 score ' + Math.floor(score/5); document.getElementById('msg').style.display='block'; }, 260); requestAnimationFrame(()=>loop(id)); return; }
+        requestAnimationFrame(()=>loop(id));
+      }
+      document.getElementById('restartBtn').addEventListener('click', reset);
+      reset();
+    `;
+    return pageShell(theme.label + ' Runner', theme, style, body, script);
+  }
+
+  function targetGameTemplate(theme, desc) {
+    const body = `<div id="hud">Score: <span id="score">0</span> | Time: <span id="time">20</span>s</div>
+      <div id="field" style="position:absolute;inset:0;"></div>
+      <div id="msg" style="display:none;"><div id="msgText"></div><button class="gbtn" id="restartBtn">Restart</button></div>`;
+    const style = `
+      #field{background:radial-gradient(circle at 50% 40%,${shadeColor(theme.color, -70)},${shadeColor(theme.color, -90)});}
+      .target{position:absolute;width:44px;height:44px;border-radius:50%;cursor:pointer;user-select:none;border:none;padding:0;
+        background:radial-gradient(circle at 35% 30%, ${shadeColor(theme.color, 60)}, ${theme.color} 70%);
+        box-shadow:0 0 0 0 ${theme.color}aa, 0 0 14px ${theme.color}88;
+        animation:targetGrow 0.22s cubic-bezier(.34,1.56,.64,1), targetPulse 0.9s ease-in-out infinite 0.22s;}
+      @keyframes targetGrow{from{transform:scale(0);}to{transform:scale(1);}}
+      @keyframes targetPulse{0%,100%{box-shadow:0 0 0 0 ${theme.color}66, 0 0 14px ${theme.color}88;}50%{box-shadow:0 0 0 8px ${theme.color}00, 0 0 20px ${theme.color}aa;}}
+      .target.popping{animation:targetPop 0.25s ease forwards !important;pointer-events:none;}
+      @keyframes targetPop{to{transform:scale(1.7);opacity:0;}}
+      .pop-particle{position:absolute;border-radius:50%;pointer-events:none;}
+      @keyframes popFly{to{transform:translate(var(--dx),var(--dy));opacity:0;}}
+    `;
+    const script = `
+      const field=document.getElementById('field');
+      let score=0, timeLeft=20, timerId=null, spawnId=null;
+      function burst(x,y){
+        for(let i=0;i<10;i++){
+          const p=document.createElement('div'); p.className='pop-particle';
+          const size=3+Math.random()*4; p.style.width=size+'px'; p.style.height=size+'px';
+          p.style.left=x+'px'; p.style.top=y+'px'; p.style.background='${theme.color}';
+          const ang=Math.random()*Math.PI*2, dist=20+Math.random()*30;
+          p.style.setProperty('--dx', Math.cos(ang)*dist+'px'); p.style.setProperty('--dy', Math.sin(ang)*dist+'px');
+          p.style.animation='popFly 0.5s ease-out forwards';
+          field.appendChild(p);
+          setTimeout(()=>p.remove(), 520);
+        }
+      }
+      function spawnTarget(){
+        const t=document.createElement('button'); t.className='target';
+        const x=Math.random()*(field.clientWidth-44), y=Math.random()*(field.clientHeight-44);
+        t.style.left=x+'px'; t.style.top=y+'px';
+        const life=setTimeout(()=>t.remove(), 1400);
+        t.addEventListener('click',()=>{
+          score++; document.getElementById('score').textContent=score; clearTimeout(life);
+          t.classList.add('popping'); burst(x+22,y+22);
+          setTimeout(()=>t.remove(), 260);
+        });
+        field.appendChild(t);
+      }
+      function tick(){ timeLeft--; document.getElementById('time').textContent=timeLeft; if(timeLeft<=0){ endGame(); } }
+      function endGame(){ clearInterval(timerId); clearInterval(spawnId); field.innerHTML='';
+        document.getElementById('msgText').textContent='Time up \u2014 score ' + score; document.getElementById('msg').style.display='block'; }
+      function reset(){ score=0; timeLeft=20; document.getElementById('score').textContent='0'; document.getElementById('time').textContent='20';
+        document.getElementById('msg').style.display='none'; field.innerHTML='';
+        timerId=setInterval(tick,1000); spawnId=setInterval(spawnTarget,700); }
+      document.getElementById('restartBtn').addEventListener('click', reset);
+      reset();
+    `;
+    return pageShell(theme.label + ' Targets', theme, style, body, script);
+  }
+
+  function bubbleSensoryTemplate(theme, desc) {
+    const body = `<div id="hud" style="opacity:0.7;">click / tap to pop \u2014 no score, no rush</div><div id="field" style="position:absolute;inset:0;"></div>`;
+    const style = `#field{background:linear-gradient(180deg,${shadeColor(theme.color,-90)},${shadeColor(theme.color,-75)});} .bub{position:absolute;border-radius:50%;pointer-events:auto;transform:scale(1);transition:transform .15s ease;}`;
+    const script = `
+      const field=document.getElementById('field');
+      const palette=['${theme.color}','#8FD9FF','#B6FF6B','#FFD166','#E27DFF'];
+      function spawnBubble(){
+        const size=24+Math.random()*46;
+        const b=document.createElement('div'); b.className='bub';
+        b.style.width=b.style.height=size+'px';
+        b.style.left=Math.random()*(field.clientWidth-size)+'px';
+        b.style.top=field.clientHeight+size+'px';
+        const color=palette[Math.floor(Math.random()*palette.length)];
+        b.style.background='radial-gradient(circle at 35% 30%,#ffffffaa,'+color+'99)';
+        b.style.boxShadow='0 0 14px '+color+'66';
+        field.appendChild(b);
+        const drift=(Math.random()-0.5)*0.6, speed=0.6+Math.random()*0.9;
+        let y=field.clientHeight+size, x=parseFloat(b.style.left);
+        let alive=true;
+        function float(){ if(!alive) return; y-=speed; x+=drift; b.style.top=y+'px'; b.style.left=x+'px';
+          if(y<-size){ b.remove(); return; } requestAnimationFrame(float); }
+        float();
+        b.addEventListener('click', ()=>{ if(!alive) return; alive=false; b.style.transform='scale(1.6)'; b.style.opacity='0';
+          setTimeout(()=>b.remove(),150); });
+      }
+      setInterval(spawnBubble, 420);
+    `;
+    return pageShell(theme.label + ' Bubbles', theme, style, body, script);
+  }
+
+  function slimeSquishTemplate(theme, desc) {
+    const body = `<div id="hud" style="opacity:0.7;">drag to stretch \u00b7 click to squish \u2014 no score, no rush</div>
+      <div id="stage" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;">
+        <div id="blob"></div>
+      </div>`;
+    const light = shadeColor(theme.color, 60);
+    const style = `
+      #stage{cursor:grab;}
+      #blob{
+        width:180px;height:180px;background:radial-gradient(circle at 32% 28%, ${light}, ${theme.color} 65%);
+        border-radius:44% 56% 61% 39% / 51% 44% 56% 49%;
+        box-shadow:0 0 40px ${theme.color}66, inset 0 -10px 30px rgba(0,0,0,0.15);
+        transition:transform 0.08s ease-out, border-radius 0.3s ease;
+        touch-action:none;
+      }
+      #blob.settling{ transition:transform 0.6s cubic-bezier(.68,-0.55,.27,1.55), border-radius 0.6s ease; }
+      .sparkle{position:absolute;border-radius:50%;background:#fff;pointer-events:none;opacity:0.8;}
+    `;
+    const script = `
+      const blob=document.getElementById('blob'), stage=document.getElementById('stage');
+      let dragging=false, startX=0, startY=0, baseScaleX=1, baseScaleY=1;
+
+      function setTransform(sx, sy, rot){
+        blob.style.transform = 'scale(' + sx + ',' + sy + ') rotate(' + (rot||0) + 'deg)';
+      }
+      function settle(){
+        blob.classList.add('settling');
+        setTransform(1,1,0);
+        setTimeout(()=>blob.classList.remove('settling'), 600);
+      }
+      function spawnSparkle(x,y){
+        const s=document.createElement('div'); s.className='sparkle';
+        const size=3+Math.random()*5;
+        s.style.width=s.style.height=size+'px';
+        s.style.left=x+'px'; s.style.top=y+'px';
+        stage.appendChild(s);
+        let life=0;
+        function anim(){ life++; s.style.opacity=(1-life/20); s.style.transform='translateY(-'+life*1.2+'px)';
+          if(life>20){ s.remove(); return; } requestAnimationFrame(anim); }
+        anim();
+      }
+
+      stage.addEventListener('pointerdown', (e)=>{
+        dragging=true; startX=e.clientX; startY=e.clientY;
+        stage.style.cursor='grabbing';
+        blob.classList.remove('settling');
+      });
+      window.addEventListener('pointermove', (e)=>{
+        if(!dragging) return;
+        const dx=e.clientX-startX, dy=e.clientY-startY;
+        const dist=Math.min(60, Math.sqrt(dx*dx+dy*dy));
+        const stretch=1 + dist/90;
+        const squash=1 - dist/220;
+        const angle=Math.atan2(dy,dx)*180/Math.PI;
+        setTransform(stretch, Math.max(0.55,squash), angle);
+      });
+      window.addEventListener('pointerup', (e)=>{
+        if(!dragging) return;
+        dragging=false; stage.style.cursor='grab';
+        settle();
+        const rect=blob.getBoundingClientRect();
+        for(let i=0;i<6;i++) spawnSparkle(rect.left+rect.width/2+(Math.random()-0.5)*60, rect.top+rect.height/2+(Math.random()-0.5)*60);
+      });
+      blob.addEventListener('click', (e)=>{
+        if(dragging) return;
+        blob.classList.remove('settling');
+        setTransform(1.35, 0.65, 0);
+        setTimeout(()=>{ blob.classList.add('settling'); setTransform(1,1,0);
+          setTimeout(()=>blob.classList.remove('settling'), 600); }, 90);
+      });
+    `;
+    return pageShell(theme.label + ' Slime', theme, style, body, script);
+  }
+
+  const DOLL_CSS = `
+    .doll-wrap{display:flex;flex-direction:column;align-items:center;gap:6px;}
+    .doll-svg-box{width:150px;height:230px;animation:dollIdle 3.2s ease-in-out infinite;transform-origin:bottom center;}
+    @keyframes dollIdle{0%,100%{transform:translateY(0) rotate(0deg);}50%{transform:translateY(-4px) rotate(0.6deg);}}
+    .doll-svg-box.pop{animation:dollPop 0.35s cubic-bezier(.34,1.56,.64,1);}
+    @keyframes dollPop{0%{transform:scale(0.9);}50%{transform:scale(1.08);}100%{transform:scale(1);}}
+    .cat-row{margin-bottom:7px;}
+    .cat-label{font-size:10px;opacity:0.7;margin-bottom:3px;text-transform:uppercase;letter-spacing:1px;}
+    .cat-opts{display:flex;gap:5px;flex-wrap:wrap;}
+    .cat-opts button{min-width:28px;height:28px;padding:0 6px;border-radius:7px;border:2px solid rgba(255,255,255,0.25);cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.08);color:#fff;transition:transform 0.12s ease,border-color 0.12s ease;}
+    .cat-opts button.swatch{width:28px;padding:0;}
+    .cat-opts button:hover{transform:scale(1.15);}
+    .cat-opts button:active{transform:scale(0.92);}
+    .cat-opts button.sel{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,0.4);transform:scale(1.1);}
+    .theme-banner{font-size:13px;opacity:0.85;margin-bottom:10px;text-align:center;}
+    .confetti-piece{position:fixed;top:-10px;pointer-events:none;border-radius:2px;z-index:20;}
+    @keyframes confettiFall{to{transform:translateY(110vh) rotate(360deg);opacity:0.3;}}
+    .doll-wrap.revealing .doll-svg-box{animation:dollSpin 0.7s ease-in-out;}
+    @keyframes dollSpin{0%{transform:scale(1) rotateY(0deg);}50%{transform:scale(1.12) rotateY(180deg);}100%{transform:scale(1) rotateY(360deg);}}
+    #runwayStage{display:none;position:absolute;inset:0;z-index:15;background:linear-gradient(180deg,#1a1a2e,#0d0d1a);overflow:hidden;}
+    #runwaySpotlight{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 30%, rgba(255,255,255,0.16), transparent 62%);}
+    #runwayFloor{position:absolute;bottom:0;left:0;right:0;height:38%;background:linear-gradient(180deg, rgba(255,255,255,0.10), transparent);border-top:1px solid rgba(255,255,255,0.15);}
+    #runwayLabel{position:absolute;top:16px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:700;opacity:0.9;letter-spacing:0.5px;}
+    #runwayDollBox{position:absolute;bottom:10%;left:0;width:130px;height:200px;}
+    #runwayDollBox svg{animation:walkBob 0.28s ease-in-out infinite;}
+    @keyframes walkBob{0%,100%{transform:translateY(0);}50%{transform:translateY(-5px);}}
+    #runwayDollBox.walking-legs .leg-l{animation:legSwingA 0.5s ease-in-out infinite;transform-origin:51px 140px;}
+    #runwayDollBox.walking-legs .leg-r{animation:legSwingB 0.5s ease-in-out infinite;transform-origin:69px 140px;}
+    #runwayDollBox.walking-legs .arm-l{animation:legSwingB 0.5s ease-in-out infinite;transform-origin:36.5px 82px;}
+    #runwayDollBox.walking-legs .arm-r{animation:legSwingA 0.5s ease-in-out infinite;transform-origin:83.5px 82px;}
+    #runwayDollBox.walking-skirt .bottom-skirt{animation:skirtSway 0.5s ease-in-out infinite;transform-origin:60px 140px;}
+    #runwayDollBox.walking-skirt .arm-l{animation:legSwingB 0.5s ease-in-out infinite;transform-origin:36.5px 82px;}
+    #runwayDollBox.walking-skirt .arm-r{animation:legSwingA 0.5s ease-in-out infinite;transform-origin:83.5px 82px;}
+    @keyframes legSwingA{0%,100%{transform:rotate(20deg);}50%{transform:rotate(-20deg);}}
+    @keyframes legSwingB{0%,100%{transform:rotate(-20deg);}50%{transform:rotate(20deg);}}
+    @keyframes skirtSway{0%,100%{transform:rotate(7deg);}50%{transform:rotate(-7deg);}}
+  `;
+  const HAT_OPTS = ['', '\ud83c\udfa9', '\ud83d\udc52', '\ud83e\udde2', '\ud83d\udc51', '\ud83c\udf80'];
+  const ACC_OPTS = ['', '\ud83d\udd76\ufe0f', '\ud83d\udc8d', '\ud83c\udf80', '\ud83e\udde3', '\ud83c\udf9f\ufe0f'];
+  const COLOR_OPTS = ['#FF6B81', '#6FCF97', '#56CCF2', '#F2C94C', '#BB6BD9', '#F2994A', '#EB5757', '#2D9CDB'];
+  const SKIN_OPTS = ['#F7D3AE', '#E8B589', '#C68A5C', '#8D5A34', '#5C3A21'];
+  const HAIR_COLOR_OPTS = ['#2B1B0E', '#6B3F1F', '#D4A93B', '#8C3B2B', '#8E5FE0', '#4ED6C0'];
+  const HAIR_STYLES = ['bob', 'long', 'pony', 'curly'];
+  const BOTTOM_STYLES = ['pants', 'skirt'];
+  const DRESSUP_THEMES = ['Beach Day', 'Winter Wonderland', 'Fancy Gala', 'Superhero Debut', 'Pajama Party', 'Retro Arcade Night'];
+
+  // A real layered figure — hair (4 selectable styles), a proper drawn
+  // face (not text characters), an actual clothing silhouette, and a
+  // pants/skirt choice — instead of flat colored rectangles.
+  function dollSVG(state) {
+    const s = Object.assign({ skin: '#F7D3AE', hairStyle: 'bob', hairColor: '#2B1B0E', topColor: '#CCCCCC', bottomStyle: 'pants', bottomColor: '#CCCCCC', shoeColor: '#CCCCCC', hat: '', acc: '' }, state || {});
+    const hairBack = {
+      bob: `<path d="M30,30 Q30,8 60,8 Q90,8 90,30 Q90,55 78,70 L73,70 Q83,50 80,28 Q76,14 60,14 Q44,14 40,28 Q37,50 47,70 L42,70 Q30,55 30,30 Z" fill="${s.hairColor}"/>`,
+      long: `<path d="M28,30 Q28,8 60,8 Q92,8 92,30 Q92,70 84,110 L74,110 Q80,70 78,30 Q75,14 60,14 Q45,14 42,30 Q40,70 46,110 L36,110 Q28,70 28,30 Z" fill="${s.hairColor}"/>`,
+      pony: `<path d="M30,30 Q30,8 60,8 Q90,8 90,30 Q90,55 78,70 L73,70 Q83,50 80,28 Q76,14 60,14 Q44,14 40,28 Q37,50 47,70 L42,70 Q30,55 30,30 Z" fill="${s.hairColor}"/>
+             <ellipse cx="93" cy="46" rx="9" ry="20" transform="rotate(18 93 46)" fill="${s.hairColor}"/>`,
+      curly: [[38, 14], [52, 6], [68, 6], [82, 14], [90, 28], [88, 44], [32, 44], [30, 28]].map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="11" fill="${s.hairColor}"/>`).join('')
+    }[s.hairStyle];
+    const bangs = s.hairStyle === 'curly' ? '' : `<path d="M36,26 Q60,12 84,26 Q84,33 74,29 Q60,23 46,29 Q36,33 36,26 Z" fill="${s.hairColor}"/>`;
+
+    const bottomShape = s.bottomStyle === 'skirt'
+      ? `<path class="bottom-skirt" d="M45,140 L75,140 L88,190 Q60,199 32,190 Z" fill="${s.bottomColor}" stroke="rgba(0,0,0,0.15)"/>`
+      : `<rect class="leg-l" x="44" y="140" width="14" height="54" rx="6" fill="${s.bottomColor}" stroke="rgba(0,0,0,0.15)"/><rect class="leg-r" x="62" y="140" width="14" height="54" rx="6" fill="${s.bottomColor}" stroke="rgba(0,0,0,0.15)"/>`;
+    const shoeShape = (cx) => `<g transform="translate(${cx},198)"><path d="M-10,0 Q-10,-7 -2,-7 L8,-7 Q10,-4 10,0 Q10,5 3,6 L-8,6 Q-10,5 -10,0 Z" fill="${s.shoeColor}" stroke="rgba(0,0,0,0.15)"/></g>`;
+    const shoes = s.bottomStyle === 'skirt' ? shoeShape(40) + shoeShape(80) : shoeShape(51) + shoeShape(69);
+
+    const hatShape = s.hat ? `<text x="60" y="6" font-size="30" text-anchor="middle" dominant-baseline="hanging">${s.hat}</text>` : '';
+    const accShape = s.acc ? `<text x="60" y="66" font-size="20" text-anchor="middle" dominant-baseline="middle">${s.acc}</text>` : '';
+
+    return `<svg viewBox="0 0 120 220" width="100%" height="100%">
+      ${hairBack}
+      <rect x="53" y="58" width="14" height="14" fill="${s.skin}"/>
+      <rect class="arm-l" x="30" y="82" width="13" height="48" rx="6.5" fill="${s.skin}" stroke="rgba(0,0,0,0.12)"/>
+      <rect class="arm-r" x="77" y="82" width="13" height="48" rx="6.5" fill="${s.skin}" stroke="rgba(0,0,0,0.12)"/>
+      ${bottomShape}
+      ${shoes}
+      <path d="M40,84 Q40,69 54,68 L66,68 Q80,69 80,84 L77,140 L43,140 Z" fill="${s.topColor}" stroke="rgba(0,0,0,0.15)"/>
+      <circle cx="60" cy="42" r="25" fill="${s.skin}" stroke="rgba(0,0,0,0.12)"/>
+      <circle cx="50" cy="41" r="3.2" fill="#222"/><circle cx="48.7" cy="39.7" r="1.1" fill="#fff"/>
+      <circle cx="70" cy="41" r="3.2" fill="#222"/><circle cx="68.7" cy="39.7" r="1.1" fill="#fff"/>
+      <path d="M45,33 Q50,29 55,32" stroke="#222" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <path d="M65,32 Q70,29 75,33" stroke="#222" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <path d="M50,50 Q60,58 70,50" stroke="#222" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <ellipse cx="43" cy="47" rx="3.4" ry="2.2" fill="#ff6b85" opacity="0.5"/>
+      <ellipse cx="77" cy="47" rx="3.4" ry="2.2" fill="#ff6b85" opacity="0.5"/>
+      ${bangs}
+      ${hatShape}
+      ${accShape}
+    </svg>`;
+  }
+
+  function dollMarkup(idPrefix) {
+    return `<div class="doll-wrap"><div class="doll-svg-box" id="${idPrefix}Doll">${dollSVG({})}</div></div>`;
+  }
+  function pickerMarkup(prefix) {
+    const swatchBtns = (cat, opts) => opts.map(c => `<button class="swatch" data-cat="${cat}" data-val="${c}" style="background:${c};"></button>`).join('');
+    const emojiBtns = (cat, opts) => opts.map(o => `<button data-cat="${cat}" data-val="${o}">${o || '\u2715'}</button>`).join('');
+    const labelBtns = (cat, opts, labels) => opts.map((o, i) => `<button data-cat="${cat}" data-val="${o}">${labels[i]}</button>`).join('');
+    return `
+      <div class="cat-row"><div class="cat-label">Skin tone</div><div class="cat-opts" id="${prefix}SkinBtns">${swatchBtns('skin', SKIN_OPTS)}</div></div>
+      <div class="cat-row"><div class="cat-label">Hair style</div><div class="cat-opts" id="${prefix}HairStyleBtns">${labelBtns('hairStyle', HAIR_STYLES, ['Bob', 'Long', 'Pony', 'Curly'])}</div></div>
+      <div class="cat-row"><div class="cat-label">Hair color</div><div class="cat-opts" id="${prefix}HairColorBtns">${swatchBtns('hairColor', HAIR_COLOR_OPTS)}</div></div>
+      <div class="cat-row"><div class="cat-label">Hat</div><div class="cat-opts" id="${prefix}HatBtns">${emojiBtns('hat', HAT_OPTS)}</div></div>
+      <div class="cat-row"><div class="cat-label">Accessory</div><div class="cat-opts" id="${prefix}AccBtns">${emojiBtns('acc', ACC_OPTS)}</div></div>
+      <div class="cat-row"><div class="cat-label">Top</div><div class="cat-opts" id="${prefix}TopBtns">${swatchBtns('topColor', COLOR_OPTS)}</div></div>
+      <div class="cat-row"><div class="cat-label">Bottom style</div><div class="cat-opts" id="${prefix}BottomStyleBtns">${labelBtns('bottomStyle', BOTTOM_STYLES, ['Pants', 'Skirt'])}</div></div>
+      <div class="cat-row"><div class="cat-label">Bottom color</div><div class="cat-opts" id="${prefix}BottomColorBtns">${swatchBtns('bottomColor', COLOR_OPTS)}</div></div>
+      <div class="cat-row"><div class="cat-label">Shoes</div><div class="cat-opts" id="${prefix}ShoesBtns">${swatchBtns('shoeColor', COLOR_OPTS)}</div></div>
+    `;
+  }
+  const DOLL_INTERACTION_JS = `
+    const dollState = {};
+    function wireDoll(prefix, onChange){
+      dollState[prefix] = { skin: SKIN_OPTS_JS[0], hairStyle: 'bob', hairColor: HAIR_COLOR_OPTS_JS[0], topColor: COLOR_OPTS_JS[0], bottomStyle: 'pants', bottomColor: COLOR_OPTS_JS[1], shoeColor: COLOR_OPTS_JS[2], hat: '', acc: '' };
+      document.querySelectorAll('#' + prefix + 'SkinBtns button, #' + prefix + 'HairStyleBtns button, #' + prefix + 'HairColorBtns button, #' + prefix + 'HatBtns button, #' + prefix + 'AccBtns button, #' + prefix + 'TopBtns button, #' + prefix + 'BottomStyleBtns button, #' + prefix + 'BottomColorBtns button, #' + prefix + 'ShoesBtns button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cat = btn.dataset.cat, val = btn.dataset.val;
+          btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('sel'));
+          btn.classList.add('sel');
+          dollState[prefix][cat] = val;
+          renderDoll(prefix);
+          if (onChange) onChange();
+        });
+      });
+      renderDoll(prefix);
+    }
+    function renderDoll(prefix) {
+      const box = document.getElementById(prefix + 'Doll');
+      box.innerHTML = dollSVG(dollState[prefix]);
+      box.classList.remove('pop');
+      void box.offsetWidth; // force reflow so the pop animation replays every time, not just once
+      box.classList.add('pop');
+    }
+    function confettiBurst() {
+      const colors = ['#FF6B81','#6FCF97','#56CCF2','#F2C94C','#BB6BD9','#F2994A'];
+      for (let i = 0; i < 40; i++) {
+        const p = document.createElement('div');
+        p.className = 'confetti-piece';
+        const size = 5 + Math.random()*6;
+        p.style.width = size + 'px'; p.style.height = size + 'px';
+        p.style.left = Math.random()*100 + 'vw';
+        p.style.background = colors[Math.floor(Math.random()*colors.length)];
+        p.style.animation = 'confettiFall ' + (1.6 + Math.random()*1.2) + 's ease-in forwards';
+        p.style.animationDelay = (Math.random()*0.4) + 's';
+        document.body.appendChild(p);
+        setTimeout(() => p.remove(), 3200);
+      }
+    }
+    function walkRunway(prefix, label, onDone) {
+      const stage = document.getElementById('runwayStage');
+      const dollBox = document.getElementById('runwayDollBox');
+      const st = dollState[prefix] || {};
+      document.getElementById('runwayLabel').textContent = label;
+      dollBox.innerHTML = dollSVG(st);
+      dollBox.getAnimations().forEach(a => a.cancel());
+      dollBox.className = st.bottomStyle === 'skirt' ? 'walking-skirt' : 'walking-legs';
+      dollBox.style.transform = 'translateX(0px)';
+      stage.style.display = 'block';
+      const distance = stage.clientWidth + 170;
+      const anim = dollBox.animate(
+        [{ transform: 'translateX(-160px)' }, { transform: 'translateX(' + distance + 'px)' }],
+        { duration: 4200, easing: 'linear', fill: 'forwards' }
+      );
+      anim.onfinish = () => {
+        stage.style.display = 'none';
+        dollBox.className = '';
+        dollBox.style.transform = '';
+        if (onDone) onDone();
+      };
+    }
+    function randomDollOutfit(prefix) {
+      if (!dollState[prefix]) dollState[prefix] = { skin: SKIN_OPTS_JS[0], hairStyle: 'bob', hairColor: HAIR_COLOR_OPTS_JS[0], topColor: COLOR_OPTS_JS[0], bottomStyle: 'pants', bottomColor: COLOR_OPTS_JS[1], shoeColor: COLOR_OPTS_JS[2], hat: '', acc: '' };
+      const st = dollState[prefix];
+      st.skin = SKIN_OPTS_JS[Math.floor(Math.random()*SKIN_OPTS_JS.length)];
+      st.hairStyle = HAIR_STYLES_JS[Math.floor(Math.random()*HAIR_STYLES_JS.length)];
+      st.hairColor = HAIR_COLOR_OPTS_JS[Math.floor(Math.random()*HAIR_COLOR_OPTS_JS.length)];
+      st.hat = HAT_OPTS_JS[Math.floor(Math.random()*HAT_OPTS_JS.length)];
+      st.acc = ACC_OPTS_JS[Math.floor(Math.random()*ACC_OPTS_JS.length)];
+      st.topColor = COLOR_OPTS_JS[Math.floor(Math.random()*COLOR_OPTS_JS.length)];
+      st.bottomStyle = BOTTOM_STYLES_JS[Math.floor(Math.random()*BOTTOM_STYLES_JS.length)];
+      st.bottomColor = COLOR_OPTS_JS[Math.floor(Math.random()*COLOR_OPTS_JS.length)];
+      st.shoeColor = COLOR_OPTS_JS[Math.floor(Math.random()*COLOR_OPTS_JS.length)];
+      renderDoll(prefix);
+    }
+  `;
+
+  const DOLL_SETUP_JS = `
+    const SKIN_OPTS_JS=${JSON.stringify(SKIN_OPTS)}, HAIR_COLOR_OPTS_JS=${JSON.stringify(HAIR_COLOR_OPTS)}, HAIR_STYLES_JS=${JSON.stringify(HAIR_STYLES)}, BOTTOM_STYLES_JS=${JSON.stringify(BOTTOM_STYLES)}, HAT_OPTS_JS=${JSON.stringify(HAT_OPTS)}, ACC_OPTS_JS=${JSON.stringify(ACC_OPTS)}, COLOR_OPTS_JS=${JSON.stringify(COLOR_OPTS)};
+    ${dollSVG.toString()}
+    ${DOLL_INTERACTION_JS}
+  `;
+
+  function dressUpSoloTemplate(theme, desc) {
+    const dollTheme = DRESSUP_THEMES[Math.floor(Math.random() * DRESSUP_THEMES.length)];
+    const body = `
+      <div id="runwayStage"><div id="runwaySpotlight"></div><div id="runwayFloor"></div><div id="runwayLabel"></div><div id="runwayDollBox"></div></div>
+      <div style="padding:20px;display:flex;flex-direction:column;align-items:center;height:100%;box-sizing:border-box;overflow:auto;">
+        <div class="theme-banner">Today's theme: <strong>${dollTheme}</strong> \u2014 style your own look, no wrong answers</div>
+        <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;justify-content:center;">
+          ${dollMarkup('p1')}
+          <div style="width:200px;">${pickerMarkup('p1')}</div>
+        </div>
+        <button class="gbtn" id="walkBtn" style="margin-top:14px;">\ud83d\udc60 Walk the runway!</button>
+      </div>`;
+    const script = `
+      ${DOLL_SETUP_JS}
+      wireDoll('p1');
+      randomDollOutfit('p1');
+      document.getElementById('walkBtn').addEventListener('click', () => {
+        document.getElementById('walkBtn').disabled = true;
+        walkRunway('p1', 'YOU', () => { document.getElementById('walkBtn').disabled = false; });
+      });
+    `;
+    return pageShell(dollTheme + ' Dress-Up', theme, DOLL_CSS, body, script);
+  }
+
+  function dressUpDuoTemplate(theme, desc) {
+    const dollTheme = DRESSUP_THEMES[Math.floor(Math.random() * DRESSUP_THEMES.length)];
+    const body = `
+      <div id="runwayStage"><div id="runwaySpotlight"></div><div id="runwayFloor"></div><div id="runwayLabel"></div><div id="runwayDollBox"></div></div>
+      <div id="modeChoice" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:10;background:rgba(0,0,0,0.55);">
+        <div style="font-size:18px;font-weight:700;">Who's Player 2?</div>
+        <div style="display:flex;gap:10px;">
+          <button class="gbtn" id="chooseBot">\ud83e\udd16 Play vs Bot</button>
+          <button class="gbtn" id="choose2p">\ud83e\udd1d 2nd Player (same device)</button>
+        </div>
+      </div>
+      <div style="padding:16px;display:flex;flex-direction:column;align-items:center;height:100%;box-sizing:border-box;overflow:auto;">
+        <div class="theme-banner">Today's theme: <strong>${dollTheme}</strong> \u2014 <span id="p2Label">Player 2</span> is styling too</div>
+        <div style="display:flex;gap:20px;justify-content:center;flex-wrap:wrap;">
+          <div style="text-align:center;">
+            <div style="font-size:11px;opacity:0.7;margin-bottom:4px;">PLAYER 1</div>
+            ${dollMarkup('p1')}
+            <div style="width:180px;">${pickerMarkup('p1')}</div>
+          </div>
+          <div style="text-align:center;">
+            <div style="font-size:11px;opacity:0.7;margin-bottom:4px;" id="p2Header">PLAYER 2</div>
+            ${dollMarkup('p2')}
+            <div style="width:180px;" id="p2Picker">${pickerMarkup('p2')}</div>
+          </div>
+        </div>
+        <button class="gbtn" id="walkBtn" style="margin-top:14px;">\ud83d\udc60 Walk the runway!</button>
+      </div>`;
+    const script = `
+      ${DOLL_SETUP_JS}
+      let vsBot = null;
+      wireDoll('p1');
+      randomDollOutfit('p1');
+
+      function startGame(botMode){
+        vsBot = botMode;
+        document.getElementById('modeChoice').remove();
+        if (vsBot) {
+          document.getElementById('p2Label').textContent = 'the Bot';
+          document.getElementById('p2Header').textContent = 'BOT';
+          document.getElementById('p2Picker').innerHTML = '<div style="opacity:0.7;font-size:12px;padding:8px 0;">\ud83e\udd16 choosing an outfit\u2026</div>';
+          setTimeout(()=>{ randomDollOutfit('p2'); }, 900);
+        } else {
+          document.getElementById('p2Label').textContent = 'Player 2';
+          wireDoll('p2');
+          randomDollOutfit('p2');
+          document.querySelectorAll('#p2Picker button').forEach(b=>b.classList.remove('sel'));
+        }
+      }
+      document.getElementById('chooseBot').addEventListener('click', ()=>startGame(true));
+      document.getElementById('choose2p').addEventListener('click', ()=>startGame(false));
+
+      document.getElementById('walkBtn').addEventListener('click', ()=>{
+        const btn = document.getElementById('walkBtn');
+        btn.disabled = true;
+        walkRunway('p1', 'PLAYER 1', () => {
+          walkRunway('p2', vsBot ? 'THE BOT' : 'PLAYER 2', () => {
+            confettiBurst();
+            btn.disabled = false;
+          });
+        });
+      });
+    `;
+    return pageShell(dollTheme + ' Dress-Up Duo', theme, DOLL_CSS, body, script);
+  }
+
+  function tripleComboTemplate(theme, desc) {
+    const p1Color = theme.color, p2Color = theme.label === 'Space' ? '#FF8A5B' : '#7C9CFF';
+    const body = `
+      <div id="modeChoice" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:10;background:rgba(0,0,0,0.55);">
+        <div style="font-size:18px;font-weight:700;">Who are you racing to collect?</div>
+        <div style="display:flex;gap:10px;">
+          <button class="gbtn" id="chooseBot">\ud83e\udd16 Play vs Bot</button>
+          <button class="gbtn" id="choose2p">\ud83e\udd1d 2nd Player (same device)</button>
+        </div>
+      </div>
+      <div id="hud">Collect the glowing orbs \u2014 P1: WASD <span id="p2ControlHint">\u00b7 P2: Arrows</span></div>
+      <div id="timerHud" style="position:absolute; top:10px; right:12px; font-size:16px; font-weight:700; z-index:2;">\u23f1 <span id="timeLeft">30</span>s</div>
+      <canvas id="c"></canvas>
+      <div id="scoreHud" style="position:absolute; bottom:14px; width:100%; text-align:center; font-size:15px;">P1: <span id="s1">0</span> &nbsp;\u2014&nbsp; <span id="p2ScoreLabel">P2</span>: <span id="s2">0</span></div>
+      <div id="msg" style="display:none;"><div id="msgText"></div><button class="gbtn" id="restartBtn">Play Again</button></div>`;
+    const style = `#c{display:block;width:100%;height:100%;background:radial-gradient(circle at 50% 40%,${shadeColor(theme.color, -75)},${shadeColor(theme.color, -92)});}`;
+    const script = `
+      ${CHAR_TOOLKIT_JS}
+      const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+      function resize(){canvas.width=canvas.clientWidth;canvas.height=canvas.clientHeight;} resize(); window.addEventListener('resize',resize);
+      let keys={}; window.addEventListener('keydown',e=>keys[e.key]=true); window.addEventListener('keyup',e=>keys[e.key]=false);
+      const particles=makeParticlePool(), shaker=makeShaker();
+      let p1,p2,orbs,s1,s2,timeLeft,vsBot=null,gameOver=false,loopId=0,timerId=null;
+      const palette=['${theme.color}','#8FD9FF','#B6FF6B','#FFD166','#E27DFF'];
+      function reset(){
+        p1={x:canvas.width*0.3,y:canvas.height/2}; p2={x:canvas.width*0.7,y:canvas.height/2};
+        orbs=[]; s1=0; s2=0; timeLeft=30; gameOver=false;
+        document.getElementById('s1').textContent='0'; document.getElementById('s2').textContent='0';
+        document.getElementById('timeLeft').textContent='30';
+        document.getElementById('msg').style.display='none';
+        for(let i=0;i<5;i++) spawnOrb();
+        clearInterval(timerId);
+        timerId=setInterval(()=>{ if(gameOver) return; timeLeft--; document.getElementById('timeLeft').textContent=timeLeft; if(timeLeft<=0) endGame(); },1000);
+        loopId++; loop(loopId);
+      }
+      function spawnOrb(){ orbs.push({x:30+Math.random()*(canvas.width-60), y:30+Math.random()*(canvas.height-60), r:12, color:palette[Math.floor(Math.random()*palette.length)], pulse:Math.random()*Math.PI*2}); }
+      function endGame(){
+        gameOver=true; clearInterval(timerId);
+        const resultText = s1===s2 ? "It's a tie!" : (s1>s2 ? 'Player 1 wins!' : (vsBot?'The Bot wins!':'Player 2 wins!'));
+        document.getElementById('msgText').textContent = resultText + ' Final score \u2014 P1: '+s1+' \u2014 '+(vsBot?'Bot':'P2')+': '+s2;
+        document.getElementById('msg').style.display='block';
+      }
+      function botMove(){
+        if(orbs.length===0) return;
+        let nearest=null,bestD=Infinity;
+        orbs.forEach(o=>{ const d=Math.hypot(o.x-p2.x,o.y-p2.y); if(d<bestD){bestD=d;nearest=o;} });
+        if(nearest){ const dx=nearest.x-p2.x, dy=nearest.y-p2.y, len=Math.hypot(dx,dy)||1; p2.x += (dx/len)*3.6; p2.y += (dy/len)*3.6; }
+      }
+      function loop(id){
+        if(id!==loopId) return;
+        particles.update();
+        ctx.save(); shaker.apply(ctx);
+        ctx.clearRect(-20,-20,canvas.width+40,canvas.height+40);
+        if(!gameOver && vsBot!==null){
+          if(keys['a']) p1.x-=4; if(keys['d']) p1.x+=4; if(keys['w']) p1.y-=4; if(keys['s']) p1.y+=4;
+          p1.x=Math.max(13,Math.min(canvas.width-13,p1.x)); p1.y=Math.max(13,Math.min(canvas.height-13,p1.y));
+          if(vsBot){ botMove(); } else { if(keys['ArrowLeft']) p2.x-=4; if(keys['ArrowRight']) p2.x+=4; if(keys['ArrowUp']) p2.y-=4; if(keys['ArrowDown']) p2.y+=4; }
+          p2.x=Math.max(13,Math.min(canvas.width-13,p2.x)); p2.y=Math.max(13,Math.min(canvas.height-13,p2.y));
+        }
+        orbs.forEach(o=>{
+          o.pulse+=0.08; const pulseR=o.r+Math.sin(o.pulse)*2;
+          const grad=ctx.createRadialGradient(o.x,o.y,1,o.x,o.y,pulseR*2);
+          grad.addColorStop(0,'#fff'); grad.addColorStop(0.4,o.color); grad.addColorStop(1,'transparent');
+          ctx.fillStyle=grad; ctx.beginPath(); ctx.arc(o.x,o.y,pulseR*2,0,Math.PI*2); ctx.fill();
+        });
+        if(!gameOver && vsBot!==null){
+          orbs=orbs.filter(o=>{
+            const d1=Math.hypot(o.x-p1.x,o.y-p1.y), d2=Math.hypot(o.x-p2.x,o.y-p2.y);
+            if(d1<20){ s1++; document.getElementById('s1').textContent=s1; particles.spawn(o.x,o.y,o.color,12); spawnOrb(); return false; }
+            if(d2<20){ s2++; document.getElementById('s2').textContent=s2; particles.spawn(o.x,o.y,o.color,12); spawnOrb(); return false; }
+            return true;
+          });
+        }
+        drawCharacter(ctx, p1.x, p1.y, 13, '${p1Color}', performance.now());
+        drawCharacter(ctx, p2.x, p2.y, 13, '${p2Color}', performance.now());
+        particles.draw(ctx);
+        ctx.restore();
+        requestAnimationFrame(()=>loop(id));
+      }
+      function startGame(botMode){
+        vsBot=botMode;
+        document.getElementById('modeChoice').remove();
+        document.getElementById('p2ControlHint').textContent = vsBot ? '\u00b7 Bot competes too' : '\u00b7 P2: Arrows';
+        document.getElementById('p2ScoreLabel').textContent = vsBot ? 'Bot' : 'P2';
+      }
+      document.getElementById('chooseBot').addEventListener('click', ()=>startGame(true));
+      document.getElementById('choose2p').addEventListener('click', ()=>startGame(false));
+      document.getElementById('restartBtn').addEventListener('click', reset);
+      reset();
+    `;
+    return pageShell(theme.label + ' Glow Collector Duel', theme, style, body, script);
+  }
+
+  function reactionDuelTemplate(theme, desc) {
+    const p1Color = theme.color, p2Color = theme.label === 'Space' ? '#FF8A5B' : '#7C9CFF';
+    const body = `
+      <div id="modeChoice" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:10;background:rgba(0,0,0,0.55);">
+        <div style="font-size:18px;font-weight:700;">Who are you playing against?</div>
+        <div style="display:flex;gap:10px;">
+          <button class="gbtn" id="chooseBot">\ud83e\udd16 Play vs Bot</button>
+          <button class="gbtn" id="choose2p">\ud83e\udd1d 2nd Player (same device)</button>
+        </div>
+      </div>
+      <div id="hud">Best of 5 \u2014 P1: press A <span id="p2ControlHint">\u00b7 P2: press L</span></div>
+      <canvas id="c" style="position:absolute;inset:0;"></canvas>
+      <div id="msg"><div id="msgText">Choose an opponent to begin\u2026</div></div>
+      <div id="score" style="position:absolute; bottom:14px; width:100%; text-align:center; font-size:15px;">P1: <span id="s1">0</span> &nbsp;\u2014&nbsp; <span id="p2ScoreLabel">P2</span>: <span id="s2">0</span></div>`;
+    const style = `body{background:linear-gradient(180deg,${shadeColor(theme.color, -90)},${shadeColor(theme.color, -72)});} #flashOverlay{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity 0.08s ease;z-index:1;}`;
+    const script = `
+      ${CHAR_TOOLKIT_JS}
+      const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+      function resize(){canvas.width=canvas.clientWidth;canvas.height=canvas.clientHeight;} resize(); window.addEventListener('resize',resize);
+      const particles=makeParticlePool();
+      let round=0, s1=0, s2=0, waiting=false, roundOver=true, timeoutId=null, vsBot=null;
+      let squish1=0, squish2=0, flash=0;
+      const msgText=document.getElementById('msgText');
+
+      function draw(){
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        particles.update(); particles.draw(ctx);
+        const cy=canvas.height*0.42, r=Math.min(42, canvas.width*0.09);
+        drawCharacter(ctx, canvas.width*0.3, cy, r, '${p1Color}', performance.now(), squish1);
+        drawCharacter(ctx, canvas.width*0.7, cy, r, '${p2Color}', performance.now(), squish2);
+        if (squish1>0) squish1=Math.max(0,squish1-0.03);
+        if (squish2>0) squish2=Math.max(0,squish2-0.03);
+        if (flash>0) { document.getElementById('flashOverlay').style.opacity=flash; flash=Math.max(0,flash-0.08); }
+        requestAnimationFrame(draw);
+      }
+      const flashEl=document.createElement('div'); flashEl.id='flashOverlay'; document.body.appendChild(flashEl);
+
+      function nextRound(){
+        if(s1>=3||s2>=3){ msgText.textContent=(s1>s2?'Player 1':(vsBot?'The Bot':'Player 2'))+' wins the match! Refresh to play again.'; return; }
+        round++; roundOver=false; waiting=true;
+        msgText.textContent='Round '+round+' \u2014 wait for GO\u2026';
+        const delay=800+Math.random()*2200;
+        if (vsBot && Math.random() < 0.12) {
+          const earlyDelay = Math.random()*delay*0.85;
+          setTimeout(()=>{ if(!roundOver && waiting) handlePress('bot'); }, earlyDelay);
+        }
+        timeoutId=setTimeout(()=>{
+          waiting=false; msgText.textContent='GO!'; flash=0.6;
+          if (vsBot) {
+            const reactMs = 180 + Math.random()*260;
+            setTimeout(()=>{ if(!roundOver) handlePress('bot'); }, reactMs);
+          }
+        }, delay);
+      }
+      function handlePress(who){
+        if(roundOver) return;
+        if(waiting){
+          roundOver=true; clearTimeout(timeoutId);
+          const early = who==='p1' ? 'p1' : (vsBot?'bot':'p2');
+          const winner = early==='p1' ? (vsBot?'the Bot':'Player 2') : 'Player 1';
+          msgText.textContent=winner+' wins the round \u2014 too early!';
+          if(early==='p1'){ s2++; squish1=0.3; } else { s1++; squish2=0.3; }
+          document.getElementById('s1').textContent=s1; document.getElementById('s2').textContent=s2;
+          setTimeout(nextRound, 1400);
+          return;
+        }
+        roundOver=true;
+        const winner = who==='p1' ? 1 : 2;
+        if(winner===1){ s1++; squish1=0.35; particles.spawn(canvas.width*0.3, canvas.height*0.42, '${p1Color}', 14); }
+        else { s2++; squish2=0.35; particles.spawn(canvas.width*0.7, canvas.height*0.42, '${p2Color}', 14); }
+        document.getElementById('s1').textContent=s1; document.getElementById('s2').textContent=s2;
+        msgText.textContent=(winner===1?'Player 1':(vsBot?'The Bot':'Player 2'))+' wins the round!';
+        setTimeout(nextRound, 1400);
+      }
+      window.addEventListener('keydown', e=>{
+        if(vsBot===null) return;
+        if(e.key==='a') handlePress('p1');
+        else if(e.key==='l' && !vsBot) handlePress('p2');
+      });
+      function startGame(botMode){
+        vsBot=botMode;
+        document.getElementById('modeChoice').remove();
+        if (vsBot) {
+          document.getElementById('p2ControlHint').textContent = '\u00b7 Bot reacts on its own';
+          document.getElementById('p2ScoreLabel').textContent = 'Bot';
+        }
+        nextRound();
+      }
+      document.getElementById('chooseBot').addEventListener('click', ()=>startGame(true));
+      document.getElementById('choose2p').addEventListener('click', ()=>startGame(false));
+      draw();
+    `;
+    return pageShell('Reaction Duel', theme, style, body, script);
+  }
+
+  function splitRunnerDuelTemplate(theme, desc) {
+    const p1Color = theme.color, p2Color = theme.label === 'Space' ? '#FF8A5B' : '#7C9CFF';
+    const body = `
+      <div id="modeChoice" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:10;background:rgba(0,0,0,0.55);">
+        <div style="font-size:18px;font-weight:700;">Who are you playing against?</div>
+        <div style="display:flex;gap:10px;">
+          <button class="gbtn" id="chooseBot">\ud83e\udd16 Play vs Bot</button>
+          <button class="gbtn" id="choose2p">\ud83e\udd1d 2nd Player (same device)</button>
+        </div>
+      </div>
+      <div id="hud">P1 (WASD) <span id="p2ControlHint">vs P2 (Arrows)</span> \u2014 avoid the falling shapes, last one standing wins</div>
+      <canvas id="c"></canvas>
+      <div id="msg" style="display:none;"><div id="msgText"></div><button class="gbtn" id="restartBtn">Restart</button></div>`;
+    const style = `#c{display:block;width:100%;height:100%;background:${shadeColor(theme.color, -90)};}`;
+    const script = `
+      ${CHAR_TOOLKIT_JS}
+      const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+      function resize(){canvas.width=canvas.clientWidth;canvas.height=canvas.clientHeight;} resize(); window.addEventListener('resize',resize);
+      let keys={}; window.addEventListener('keydown',e=>keys[e.key]=true); window.addEventListener('keyup',e=>keys[e.key]=false);
+      const particles=makeParticlePool(), shaker=makeShaker();
+      let p1,p2,obs,speed,alive1,alive2,loopId=0,trail1=0,trail2=0,gameOver=false,deathFrames=0,vsBot=null;
+      function reset(){
+        p1={x:canvas.width*0.25,y:canvas.height/2,w:28,h:28}; p2={x:canvas.width*0.75,y:canvas.height/2,w:28,h:28};
+        obs=[]; speed=3; alive1=true; alive2=true; gameOver=false; deathFrames=0;
+        document.getElementById('msg').style.display='none'; loopId++; loop(loopId);
+      }
+      function spawn(){ const h=26+Math.random()*50; const side=Math.random()<0.5?'l':'r';
+        const x = side==='l' ? Math.random()*(canvas.width/2-30) : canvas.width/2+Math.random()*(canvas.width/2-30);
+        obs.push({x, y:-h, w:22, h, side, spin:0}); }
+      let spawnTimer=0;
+      function botMove(){
+        // Steer P2 away from whichever obstacle in its half is closest and coming soonest.
+        const roadMinX=canvas.width/2, roadMaxX=canvas.width-p2.w;
+        let threat=null, bestDist=Infinity;
+        for(const o of obs){
+          if(o.x+o.w<roadMinX || o.x>canvas.width) continue;
+          const d = (o.y+o.h) - p2.y;
+          if(d>-40 && d<220 && Math.abs(d)<bestDist){ bestDist=Math.abs(d); threat=o; }
+        }
+        let targetX = p2.x;
+        if(threat){
+          const threatCenter=threat.x+threat.w/2;
+          targetX = (threatCenter < p2.x+p2.w/2) ? Math.min(roadMaxX, p2.x+70) : Math.max(roadMinX, p2.x-70);
+        } else {
+          targetX = roadMinX + (canvas.width-roadMinX)/2;
+        }
+        p2.x += Math.max(-4.2, Math.min(4.2, targetX-p2.x));
+        p2.y += Math.sin(performance.now()/500)*1.1;
+        p2.x=Math.max(roadMinX,Math.min(roadMaxX,p2.x)); p2.y=Math.max(0,Math.min(canvas.height-p2.h,p2.y));
+      }
+      function loop(id){
+        if (id !== loopId) return;
+        particles.update();
+        ctx.save(); shaker.apply(ctx);
+        ctx.clearRect(-20,-20,canvas.width+40,canvas.height+40);
+        ctx.strokeStyle='rgba(255,255,255,0.15)'; ctx.beginPath(); ctx.moveTo(canvas.width/2,0); ctx.lineTo(canvas.width/2,canvas.height); ctx.stroke();
+        if(!gameOver && vsBot!==null){
+          if(keys['a']) p1.x-=5; if(keys['d']) p1.x+=5; if(keys['w']) p1.y-=5; if(keys['s']) p1.y+=5;
+          p1.x=Math.max(0,Math.min(canvas.width/2-p1.w,p1.x)); p1.y=Math.max(0,Math.min(canvas.height-p1.h,p1.y));
+          if(vsBot){ botMove(); }
+          else {
+            if(keys['ArrowLeft']) p2.x-=5; if(keys['ArrowRight']) p2.x+=5; if(keys['ArrowUp']) p2.y-=5; if(keys['ArrowDown']) p2.y+=5;
+            p2.x=Math.max(canvas.width/2,Math.min(canvas.width-p2.w,p2.x)); p2.y=Math.max(0,Math.min(canvas.height-p2.h,p2.y));
+          }
+          trail1++; if(trail1>3){ particles.spawn(p1.x+p1.w/2, p1.y+p1.h/2, '${p1Color}', 1); trail1=0; }
+          trail2++; if(trail2>3){ particles.spawn(p2.x+p2.w/2, p2.y+p2.h/2, '${p2Color}', 1); trail2=0; }
+        }
+        if (alive1 || !gameOver) drawCharacter(ctx, p1.x+p1.w/2, p1.y+p1.h/2, p1.w/2, '${p1Color}', performance.now());
+        if (alive2 || !gameOver) drawCharacter(ctx, p2.x+p2.w/2, p2.y+p2.h/2, p2.w/2, '${p2Color}', performance.now());
+        if(!gameOver && vsBot!==null){
+          spawnTimer++; if(spawnTimer>Math.max(20,60-speed*3)){ spawn(); spawnTimer=0; }
+          obs.forEach(o=>{ o.y+=speed; o.spin+=0.04; });
+        }
+        obs.forEach(o=>{
+          ctx.save(); ctx.translate(o.x+o.w/2,o.y+o.h/2); ctx.rotate(o.spin);
+          const grad=ctx.createLinearGradient(-o.w/2,-o.h/2,o.w/2,o.h/2);
+          grad.addColorStop(0, shadeC('${theme.color}', 30)); grad.addColorStop(1, shadeC('${theme.color}', -30));
+          ctx.fillStyle=grad;
+          ctx.beginPath(); ctx.roundRect(-o.w/2,-o.h/2,o.w,o.h,Math.min(6,o.w/3)); ctx.fill();
+          ctx.restore();
+        });
+        if(!gameOver) obs=obs.filter(o=>o.y<canvas.height+40);
+        particles.draw(ctx);
+        if(!gameOver && vsBot!==null){
+          for(const o of obs){
+            if(p1.x<o.x+o.w && p1.x+p1.w>o.x && p1.y<o.y+o.h && p1.y+p1.h>o.y){ alive1=false; }
+            if(p2.x<o.x+o.w && p2.x+p2.w>o.x && p2.y<o.y+o.h && p2.y+p2.h>o.y){ alive2=false; }
+          }
+          if(!alive1 || !alive2){
+            gameOver=true; deathFrames=24; shaker.trigger(9);
+            if(!alive1) particles.spawn(p1.x+p1.w/2,p1.y+p1.h/2,'#fff',18);
+            if(!alive2) particles.spawn(p2.x+p2.w/2,p2.y+p2.h/2,'#fff',18);
+            const resultText = (!alive1 && !alive2) ? 'Draw!' : (!alive1 ? (vsBot?'The Bot wins!':'Player 2 wins!') : 'Player 1 wins!');
+            setTimeout(()=>{ document.getElementById('msgText').textContent=resultText; document.getElementById('msg').style.display='block'; }, 300);
+          }
+          speed+=0.0015;
+        }
+        ctx.restore();
+        if (gameOver) { deathFrames--; if (deathFrames <= 0) return; }
+        requestAnimationFrame(()=>loop(id));
+      }
+      function startGame(botMode){
+        vsBot=botMode;
+        document.getElementById('modeChoice').remove();
+        document.getElementById('p2ControlHint').textContent = vsBot ? 'vs Bot' : 'vs P2 (Arrows)';
+      }
+      document.getElementById('chooseBot').addEventListener('click', ()=>startGame(true));
+      document.getElementById('choose2p').addEventListener('click', ()=>startGame(false));
+      document.getElementById('restartBtn').addEventListener('click', reset);
+      reset();
+    `;
+    return pageShell('Split Screen Duel', theme, style, body, script);
+  }
+
+  // ============================================================
+  // Orchestrator's template selection — offline, synchronous, instant.
+  // ============================================================
+  const RACE_KEYWORDS = ['race', 'racing', 'car race', 'drive', 'driving', 'race car', 'finish line', 'grand prix'];
+  function pickActionTemplate(desc, theme) {
+    const lower = desc.toLowerCase();
+    if (RACE_KEYWORDS.some(k => lower.includes(k))) return racingGameTemplate(theme, desc);
+    return CLICK_TARGET_KEYWORDS.some(k => lower.includes(k)) ? targetGameTemplate(theme, desc) : runnerGameTemplate(theme, desc);
+  }
+
+  function wait(ms) { return new Promise(res => setTimeout(res, ms)); }
+
+  function llmConfigured() { return !!apiConfig.endpoint; } // key is optional — most local servers (Ollama, LM Studio) don't need one
+
+  async function callLLM(messages) {
+    let res;
+    const headers = { 'Content-Type': 'application/json' };
+    if (apiConfig.key) headers['Authorization'] = 'Bearer ' + apiConfig.key;
+    try {
+      res = await fetch(apiConfig.endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ model: apiConfig.model || 'class-chat-model', messages })
+      });
+    } catch (networkErr) {
+      const isLocal = /localhost|127\.0\.0\.1/.test(apiConfig.endpoint);
+      const hint = isLocal
+        ? ' If this is a local server, make sure it\u2019s actually running, and that it has CORS enabled for browser requests (for Ollama, set the OLLAMA_ORIGINS environment variable; most local servers need something similar) \u2014 a plain network error here usually means the server refused the cross-origin request, not that it\u2019s offline.'
+        : ' This can also happen if the endpoint blocks browser requests (CORS).';
+      throw new Error('Network request failed (' + networkErr.message + ').' + hint);
+    }
+    if (!res.ok) {
+      const t = await res.text().catch(() => '');
+      throw new Error('API returned ' + res.status + ': ' + t.slice(0, 200));
+    }
+    const data = await res.json();
+    const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+    if (!content) throw new Error('Unexpected response shape from the API.');
+    return content;
+  }
+
+  function extractHTML(text) {
+    let code = text.trim();
+    const fenceMatch = code.match(/```(?:html)?\s*([\s\S]*?)```/i);
+    if (fenceMatch) code = fenceMatch[1].trim();
+    if (!/<html|<body|<canvas|<script/i.test(code)) {
+      throw new Error('Response didn\u2019t look like a playable game (no HTML/script found).');
+    }
+    if (!/<!doctype html>|<html/i.test(code)) {
+      code = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>html,body{margin:0;height:100%;background:#111;color:#eee;font-family:sans-serif;}</style></head><body>' + code + '</body></html>';
+    }
+    return code;
+  }
+
+  const LLM_PROMPTS = {
+    action: (desc) => `You are a game-design agent specializing in ACTION games: fast, skill-based, reflex-driven. Build a complete, self-contained, single-player browser game based on this request: "${desc}".
+Requirements: single HTML file, inline <style> and <script>, playable with keyboard and/or mouse, has a visible score or win condition, no external assets or network calls, no copyrighted characters or brand names.
+Respond with ONLY the raw HTML code, no explanation, no markdown fences.`,
+    sensory: (desc) => `You are a game-design agent specializing in SENSORY games: calm, exploratory, satisfying, no fail-states or time pressure. Build a complete, self-contained browser experience based on this request: "${desc}".
+Requirements: single HTML file, inline <style> and <script>, gentle visuals, responds pleasingly to input, no external assets or network calls, no copyrighted characters or brand names.
+Respond with ONLY the raw HTML code, no explanation, no markdown fences.`,
+    multiFresh: (desc) => `You are a game-design agent specializing in LOCAL MULTIPLAYER (same device only, no networking/backend). Build a complete, self-contained two-player browser game based on this request: "${desc}".
+Requirements: single HTML file, split keyboard controls (Player 1: WASD, Player 2: Arrow keys) or clear turn-based structure, visible way to tell who's winning, no external assets or network calls, no copyrighted characters or brand names.
+Respond with ONLY the raw HTML code, no explanation, no markdown fences.`,
+    multiEnhance: (desc, existingCode) => `You are a game-design agent specializing in LOCAL MULTIPLAYER (same device only, no networking/backend). Here is an existing single-player HTML game:
+\`\`\`html
+${existingCode}
+\`\`\`
+Modify it to support two players on the same device for this request: "${desc}". Use split controls (Player 1: WASD, Player 2: Arrow keys) or turn-based structure. Keep the core mechanic intact. Return one complete, self-contained HTML file, no copyrighted characters or brand names.
+Respond with ONLY the raw HTML code, no explanation, no markdown fences.`
+  };
+
+  function buildInstruction(agentKey, desc, theme, handoff) {
+    const roleText = {
+      action: 'Build a fast, skill-based ACTION game.',
+      sensory: 'Build a calm, no-pressure SENSORY interaction.',
+      multi: 'Build a LOCAL (same-device) multiplayer layer \u2014 bot-or-2-player choice.'
+    }[agentKey];
+    let text = roleText + ' Request: "' + desc + '". Theme: ' + theme.label + ' ' + theme.emoji + '.';
+    if (handoff) text += ' Received from ' + AGENTS[handoff.from].name + ': ' + handoff.summary;
+    return text;
+  }
+  function summarizeAnswer(code, usedLLMThisStep, sourceName) {
+    const kb = (code.length / 1024).toFixed(1);
+    return usedLLMThisStep
+      ? 'Returned live-generated HTML/JS from the connected LLM (' + kb + 'KB).'
+      : 'Returned offline template "' + sourceName + '" (' + kb + 'KB of HTML/JS).';
+  }
+  // If a route needs an agent the user has switched off, substitute the
+  // best enabled alternative and say so plainly rather than silently
+  // doing something different from what was asked.
+  function resolveAgent(key, onProgress) {
+    if (agentEnabled[key]) return key;
+    const fallback = Object.keys(agentEnabled).find(k => agentEnabled[k]) || 'action';
+    if (onProgress) onProgress('orchestrator', AGENTS[key].name + ' is switched off \u2014 substituting ' + AGENTS[fallback].name + ' instead.');
+    return fallback;
+  }
+
+  async function generateGame(desc, onProgress) {
+    const route = classifyRequest(desc);
+    const theme = detectTheme(desc);
+    const useLLM = llmConfigured();
+    if (onProgress) onProgress('orchestrator', 'Detected: ' + route.map(r => AGENTS[r].name).join(' + ') + ' \u2014 theme: ' + theme.label + ' ' + theme.emoji + (useLLM ? ' \u2014 building your exact request via connected LLM' : ' \u2014 no LLM connected, matching to the closest template instead'));
+    await wait(400);
+
+    const wantsAction = route.includes('action');
+    const wantsMulti = route.includes('multi');
+    const wantsSensory = route.includes('sensory');
+    const isDressUp = DRESSUP_KEYWORDS.some(kw => desc.toLowerCase().includes(kw));
+    let code = null, usedAgents = [], usedLLM = false, llmFallbackNote = null;
+
+    async function tryLLM(key, prompt) {
+      if (!useLLM) return null;
+      try {
+        const raw = await callLLM([{ role: 'user', content: prompt }]);
+        const html = extractHTML(raw);
+        usedLLM = true;
+        return html;
+      } catch (err) {
+        llmFallbackNote = AGENTS[key].name + ': live generation failed (' + err.message + ') \u2014 used an offline template instead.';
+        if (onProgress) onProgress(key, 'Live generation failed, falling back to a template\u2026');
+        return null;
+      }
+    }
+
+    // Runs one agent's step: logs the real instruction, does the work,
+    // logs the real answer. handoff (optional) carries data literally
+    // received from a prior agent in this same request.
+    async function runStep(rawKey, statusText, promptFn, templateFn, sourceName, handoff) {
+      const key = resolveAgent(rawKey, onProgress);
+      const instruction = buildInstruction(key, desc, theme, handoff);
+      if (onProgress) onProgress(key, statusText, { instruction });
+      const before = usedLLM;
+      let stepCode = await tryLLM(key, promptFn(key));
+      let thisStepUsedLLM = usedLLM && !before;
+      if (!stepCode) { await wait(500); stepCode = templateFn(); thisStepUsedLLM = false; }
+      const answer = summarizeAnswer(stepCode, thisStepUsedLLM, thisStepUsedLLM ? 'live LLM' : sourceName);
+      if (onProgress) onProgress(key, statusText, { answer });
+      return { key, code: stepCode };
+    }
+
+    if (wantsAction && wantsSensory && wantsMulti) {
+      if (onProgress) onProgress('orchestrator', 'This one touches all three specialties at once \u2014 Action, Sensory, and Multiplayer all have a real claim on it. Ruling: bring in all three, in sequence, each building on the last.');
+      await wait(500);
+
+      const key1 = resolveAgent('action', onProgress);
+      if (onProgress) onProgress(key1, 'Designing the core scoring/timer mechanic\u2026', { instruction: buildInstruction(key1, desc, theme) });
+      await wait(450);
+      const plan1 = 'Core mechanic: timed collection race, 30s clock, live score per player.';
+      if (onProgress) onProgress(key1, 'Designing the core scoring/timer mechanic\u2026', { answer: plan1 });
+
+      const key2 = resolveAgent('sensory', onProgress);
+      const handoff1 = { from: key1, summary: plan1 };
+      if (onProgress) onProgress(key2, 'Designing the satisfying collectible feel\u2026', { instruction: buildInstruction(key2, desc, theme, handoff1) });
+      await wait(450);
+      const plan2 = 'Sensory layer: glowing pulsing orbs, soft radial gradients, particle burst + spawn-in on every collect \u2014 no punishing fail-state.';
+      if (onProgress) onProgress(key2, 'Designing the satisfying collectible feel\u2026', { answer: plan2 });
+
+      const key3 = resolveAgent('multi', onProgress);
+      const handoff2 = { from: key2, summary: plan1 + ' ' + plan2 };
+      if (onProgress) onProgress(key3, 'Building the final bot-or-2-player duel from both plans\u2026', { instruction: buildInstruction(key3, desc, theme, handoff2) });
+      const before = usedLLM;
+      code = await tryLLM(key3, LLM_PROMPTS.multiFresh(desc));
+      let thisStepUsedLLM = usedLLM && !before;
+      if (!code) { await wait(500); code = tripleComboTemplate(theme, desc); thisStepUsedLLM = false; }
+      const answer3 = summarizeAnswer(code, thisStepUsedLLM, 'tripleComboTemplate');
+      if (onProgress) onProgress(key3, 'Building the final bot-or-2-player duel from both plans\u2026', { answer: answer3 });
+
+      usedAgents = [key1, key2, key3];
+    } else if (isDressUp && wantsMulti) {
+      const key1 = resolveAgent('action', onProgress);
+      const instruction1 = buildInstruction(key1, desc, theme);
+      if (onProgress) onProgress(key1, 'Planning the doll and wardrobe concept\u2026', { instruction: instruction1 });
+      await wait(450);
+      const planAnswer = 'Planned 5 wardrobe categories (hat, accessory, top, bottom, shoes) and picked theme "' + theme.label + '" ' + theme.emoji + ' for the doll.';
+      if (onProgress) onProgress(key1, 'Planning the doll and wardrobe concept\u2026', { answer: planAnswer });
+
+      const key2 = resolveAgent('multi', onProgress);
+      const handoff = { from: key1, summary: planAnswer };
+      const instruction2 = buildInstruction(key2, desc, theme, handoff);
+      if (onProgress) onProgress(key2, 'Building the duo runway scene from that plan\u2026', { instruction: instruction2 });
+      const before = usedLLM;
+      code = await tryLLM(key2, LLM_PROMPTS.multiFresh(desc));
+      let thisStepUsedLLM = usedLLM && !before;
+      if (!code) { await wait(500); code = dressUpDuoTemplate(theme, desc); thisStepUsedLLM = false; }
+      const answer2 = summarizeAnswer(code, thisStepUsedLLM, 'dressUpDuoTemplate');
+      if (onProgress) onProgress(key2, 'Building the duo runway scene from that plan\u2026', { answer: answer2 });
+      usedAgents = [key1, key2];
+    } else if (isDressUp) {
+      const step1 = await runStep('action', 'Setting up the doll and wardrobe\u2026',
+        () => LLM_PROMPTS.action(desc), () => dressUpSoloTemplate(theme, desc), 'dressUpSoloTemplate');
+      code = step1.code;
+      usedAgents = [step1.key];
+    } else if (wantsMulti && wantsAction) {
+      const step1 = await runStep('action', 'Building the core dodge/reflex mechanic\u2026',
+        () => LLM_PROMPTS.action(desc), () => runnerGameTemplate(theme, desc), 'runnerGameTemplate');
+      code = step1.code;
+      const handoff = { from: step1.key, summary: 'core mechanic=dodge/reflex runner, theme=' + theme.label + ', ' + (code.length / 1024).toFixed(1) + 'KB of code to build on.' };
+      const step2 = await runStep('multi', 'Splitting it into a same-device two-player duel\u2026',
+        (k) => LLM_PROMPTS.multiEnhance(desc, code), () => splitRunnerDuelTemplate(theme, desc), 'splitRunnerDuelTemplate', handoff);
+      code = step2.code;
+      usedAgents = [step1.key, step2.key];
+    } else if (wantsMulti) {
+      const step1 = await runStep('multi', 'Building a local two-player game\u2026',
+        () => LLM_PROMPTS.multiFresh(desc), () => reactionDuelTemplate(theme, desc), 'reactionDuelTemplate');
+      code = step1.code;
+      usedAgents = [step1.key];
+    } else if (wantsSensory) {
+      const isSlime = SLIME_KEYWORDS.some(kw => desc.toLowerCase().includes(kw));
+      const step1 = await runStep('sensory', 'Building a calm, no-pressure interaction\u2026',
+        () => LLM_PROMPTS.sensory(desc), () => isSlime ? slimeSquishTemplate(theme, desc) : bubbleSensoryTemplate(theme, desc), isSlime ? 'slimeSquishTemplate' : 'bubbleSensoryTemplate');
+      code = step1.code;
+      usedAgents = [step1.key];
+    } else {
+      const step1 = await runStep('action', 'Building a fast, skill-based game\u2026',
+        () => LLM_PROMPTS.action(desc), () => pickActionTemplate(desc, theme), 'pickActionTemplate');
+      code = step1.code;
+      usedAgents = [step1.key];
+    }
+
+    return { code, route: usedAgents, usedLLM, llmFallbackNote };
+  }
+
+  // ============================================================
+  // UI wiring
+  // ============================================================
+  const signInOverlay = document.getElementById('signInOverlay');
+  const settingsOverlay = document.getElementById('settingsOverlay');
+  const app = document.getElementById('app');
+
+  const PICKER_ORDER = [
+    { key: 'player', label: 'You', color: 'var(--orchestrator)' },
+    { key: 'action', label: 'Action', color: 'var(--action)' },
+    { key: 'sensory', label: 'Sensory', color: 'var(--sensory)' },
+    { key: 'multi', label: 'Multi', color: 'var(--multi)' }
+  ];
+  let activePicker = 'player';
+
+  function renderTabs() {
+    const tabsEl = document.getElementById('pickerTabs');
+    tabsEl.innerHTML = '';
+    PICKER_ORDER.forEach(p => {
+      const tab = document.createElement('div');
+      tab.className = 'picker-tab' + (activePicker === p.key ? ' active' : '');
+      tab.style.setProperty('--tab-color', p.color);
+      tab.innerHTML = '<span class="tab-emoji">' + fruitAvatarSVG(profile.avatars[p.key]) + '</span><span>' + p.label + '</span>';
+      tab.addEventListener('click', () => { activePicker = p.key; renderTabs(); renderActiveGrid(); });
+      tabsEl.appendChild(tab);
+    });
+  }
+
+  function renderActiveGrid() {
+    const grid = document.getElementById('activeAvatarGrid');
+    grid.innerHTML = '';
+    FRUITS.forEach(f => {
+      const tile = document.createElement('div');
+      tile.className = 'avatar-tile' + (profile.avatars[activePicker] === f.id ? ' selected' : '');
+      tile.innerHTML = fruitAvatarSVG(f.id);
+      tile.addEventListener('click', () => {
+        profile.avatars[activePicker] = f.id;
+        renderActiveGrid();
+        renderTabs();
+        renderSquadPreview();
+      });
+      grid.appendChild(tile);
+    });
+  }
+
+  function renderSquadPreview() {
+    const row = document.getElementById('squadRow');
+    row.innerHTML = '';
+    PICKER_ORDER.forEach(p => {
+      const badge = document.createElement('div');
+      badge.className = 'squad-badge';
+      badge.style.setProperty('--squad-color', p.color);
+      badge.innerHTML = '<span class="squad-emoji">' + fruitAvatarSVG(profile.avatars[p.key]) + '</span><span>' + p.label + '</span>';
+      row.appendChild(badge);
+    });
+  }
+
+  renderTabs();
+  renderActiveGrid();
+  renderSquadPreview();
+
+  // ============================================================
+  // Consent gate — nothing gets written to localStorage until the
+  // person explicitly accepts. Declining doesn't break the app, it
+  // just means nothing is remembered next visit.
+  // ============================================================
+  const CONSENT_KEY = 'gameforge_consent_v1';
+  function getConsent() {
+    try { return localStorage.getItem(CONSENT_KEY); } catch (e) { return 'declined'; }
+  }
+  function setConsent(v) {
+    try { localStorage.setItem(CONSENT_KEY, v); } catch (e) { /* can't persist even the choice — app still works, just never remembers */ }
+  }
+  function consentGiven() { return getConsent() === 'accepted'; }
+
+  // ---- Profile (name + avatar picks) ----
+  const PROFILE_STORAGE_KEY = 'gameforge_profile_v1';
+  function loadSavedProfile() {
+    if (!consentGiven()) return null;
+    try {
+      const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.name === 'string' && parsed.avatars) return parsed;
+    } catch (e) { /* corrupted or unavailable — just skip remembering */ }
+    return null;
+  }
+  function saveProfile() {
+    if (!consentGiven()) return;
+    try { localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile)); } catch (e) { /* non-fatal */ }
+  }
+
+  // ---- LLM connection (endpoint/key/model) — only saved if the user has
+  // both accepted local storage AND explicitly checked "remember this" in
+  // Settings. A key is a real credential, not a cosmetic preference, so it
+  // gets its own separate opt-in rather than riding along on the general
+  // consent automatically.
+  const APICONFIG_STORAGE_KEY = 'gameforge_apiconfig_v1';
+  function loadSavedApiConfig() {
+    if (!consentGiven()) return null;
+    try {
+      const raw = localStorage.getItem(APICONFIG_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.endpoint === 'string') return parsed;
+    } catch (e) { /* corrupted or unavailable */ }
+    return null;
+  }
+  function saveApiConfig() {
+    if (!consentGiven()) return;
+    try { localStorage.setItem(APICONFIG_STORAGE_KEY, JSON.stringify(apiConfig)); } catch (e) { /* non-fatal */ }
+  }
+  function forgetSavedApiConfig() {
+    try { localStorage.removeItem(APICONFIG_STORAGE_KEY); } catch (e) { /* non-fatal */ }
+  }
+
+  // ---- Game history ("My Games" + simple per-agent usage stats) ----
+  const HISTORY_KEY = 'gameforge_history_v1';
+  const MAX_HISTORY = 25;
+  function loadHistory() {
+    if (!consentGiven()) return [];
+    try {
+      const raw = localStorage.getItem(HISTORY_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+  function saveToHistory(entry) {
+    if (!consentGiven()) return;
+    try {
+      let hist = loadHistory();
+      hist.unshift(entry);
+      hist = hist.slice(0, MAX_HISTORY);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(hist));
+    } catch (e) { /* storage full or unavailable — the game still works this session, just isn't saved */ }
+  }
+  function timeAgo(ts) {
+    const mins = Math.floor((Date.now() - ts) / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return mins + 'm ago';
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return hrs + 'h ago';
+    return Math.floor(hrs / 24) + 'd ago';
+  }
+  function renderHistoryPanel() {
+    const hist = loadHistory();
+    const list = document.getElementById('historyList');
+    const countEl = document.getElementById('gamesCount');
+    countEl.textContent = hist.length > 0 ? '(' + hist.length + ')' : '';
+    if (hist.length === 0) {
+      list.innerHTML = '<div id="historyEmpty" style="padding:16px 12px; color:#5C6479; font-size:12px; line-height:1.6;">Games you generate will show up here to revisit.</div>';
+      return;
+    }
+    list.innerHTML = '';
+    hist.forEach(entry => {
+      const item = document.createElement('div');
+      item.className = 'history-item';
+      const dots = entry.route.map(r => '<span class="h-dot" style="background:var(--' + (r === 'action' ? 'action' : r === 'sensory' ? 'sensory' : 'multi') + ');"></span>').join('');
+      item.innerHTML = `<div class="h-desc">${escapeHTML(entry.desc)}</div><div class="h-meta">${dots}<span>${timeAgo(entry.ts)}</span></div>`;
+      item.addEventListener('click', () => {
+        document.getElementById('gamePrompt').value = entry.desc;
+        const meta = document.getElementById('resultMeta');
+        meta.innerHTML = entry.route.map((r, i) =>
+          (i > 0 ? '<span class="route-arrow">\u2192</span>' : '') + '<span class="route-chip ' + r + '">' + AGENTS[r].name + '</span>'
+        ).join('');
+        document.getElementById('multiplayerNote').style.display = entry.route.includes('multi') ? 'block' : 'none';
+        setGameFrame(entry.code);
+        lastGeneratedCode = entry.code;
+        resultArea.style.display = 'block';
+        genErrorSlot.style.display = 'none';
+        addLogEntry('orchestrator', 'ORCHESTRATOR', 'Reopened from My Games: "' + entry.desc + '".');
+      });
+      list.appendChild(item);
+    });
+  }
+  function usageCounts() {
+    const hist = loadHistory();
+    const counts = { action: 0, sensory: 0, multi: 0 };
+    hist.forEach(e => e.route.forEach(r => { if (counts[r] !== undefined) counts[r]++; }));
+    return counts;
+  }
+
+  function enterApp(openSettingsAfter) {
+    renderAgentList();
+    renderHistoryPanel();
+    document.getElementById('topBarAvatar').innerHTML = fruitAvatarSVG(profile.avatars.player);
+    document.getElementById('topBarUserTag').textContent = profile.name;
+    signInOverlay.style.display = 'none';
+    app.classList.add('show');
+    if (openSettingsAfter) settingsOverlay.classList.add('show');
+  }
+
+  function proceedPastConsent() {
+    const savedApiConfig = loadSavedApiConfig();
+    if (savedApiConfig) {
+      apiConfig = savedApiConfig;
+      document.getElementById('cfgEndpoint').value = apiConfig.endpoint || '';
+      document.getElementById('cfgKey').value = apiConfig.key || '';
+      document.getElementById('cfgModel').value = apiConfig.model || '';
+      document.getElementById('rememberApiKey').checked = true;
+      refreshSettingsStatus();
+      refreshRememberUI();
+    }
+    const savedProfile = loadSavedProfile();
+    if (savedProfile) {
+      profile = savedProfile;
+      renderTabs();
+      renderActiveGrid();
+      renderSquadPreview();
+      document.getElementById('playerName').value = profile.name;
+      enterApp(false); // returning user — skip straight in, don't re-nag for LLM settings every visit
+    }
+  }
+
+  const existingConsent = getConsent();
+  if (existingConsent === null) {
+    document.getElementById('cookieBanner').classList.add('show');
+  } else {
+    proceedPastConsent();
+  }
+
+  document.getElementById('cookieAccept').addEventListener('click', () => {
+    setConsent('accepted');
+    document.getElementById('cookieBanner').classList.remove('show');
+    proceedPastConsent();
+  });
+  document.getElementById('cookieDecline').addEventListener('click', () => {
+    setConsent('declined');
+    document.getElementById('cookieBanner').classList.remove('show');
+    // Nothing saved or restored — sign-in just proceeds fresh, same as always.
+  });
+
+  document.getElementById('signInForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('signInError');
+    try {
+      profile.name = document.getElementById('playerName').value.trim() || 'Player';
+      saveProfile();
+      enterApp(true);
+    } catch (err) {
+      errEl.textContent = 'Something went wrong entering Game Forge: ' + err.message;
+      errEl.style.display = 'block';
+      console.error(err);
+    }
+  });
+
+  document.getElementById('resetProfileBtn').addEventListener('click', () => {
+    app.classList.remove('show');
+    signInOverlay.style.display = 'flex';
+  });
+
+  document.getElementById('settingsBtn').addEventListener('click', () => settingsOverlay.classList.add('show'));
+
+  function refreshSettingsStatus() {
+    const el = document.getElementById('settingsStatus');
+    const badge = document.getElementById('modeBadge');
+    if (llmConfigured()) {
+      el.textContent = '\u2705 LLM connected \u2014 agents will genuinely build what you type.';
+      badge.textContent = '\u2705 Real generation';
+      badge.className = 'mode-badge live';
+    } else {
+      el.textContent = '\u26aa Not connected \u2014 requests will only be matched to existing templates, not truly built.';
+      badge.textContent = '\u26a0\ufe0f Template-matching only';
+      badge.className = 'mode-badge templates';
+    }
+  }
+  refreshSettingsStatus();
+
+  document.querySelectorAll('.local-preset').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.getElementById('cfgEndpoint').value = btn.dataset.url;
+      document.getElementById('cfgModel').value = btn.dataset.model;
+      document.querySelectorAll('.local-preset').forEach(b => b.classList.remove('sel'));
+      btn.classList.add('sel');
+    });
+  });
+
+  function refreshRememberUI() {
+    const hasSaved = !!loadSavedApiConfig();
+    document.getElementById('forgetApiKeyBtn').style.display = hasSaved ? 'block' : 'none';
+  }
+
+  document.getElementById('settingsClose').addEventListener('click', () => {
+    apiConfig.endpoint = document.getElementById('cfgEndpoint').value.trim();
+    apiConfig.key = document.getElementById('cfgKey').value.trim();
+    apiConfig.model = document.getElementById('cfgModel').value.trim();
+    if (document.getElementById('rememberApiKey').checked) {
+      saveApiConfig();
+    } else {
+      forgetSavedApiConfig();
+    }
+    settingsOverlay.classList.remove('show');
+    refreshSettingsStatus();
+    refreshRememberUI();
+  });
+
+  document.getElementById('forgetApiKeyBtn').addEventListener('click', () => {
+    forgetSavedApiConfig();
+    document.getElementById('rememberApiKey').checked = false;
+    refreshRememberUI();
+  });
+
+  document.getElementById('settingsSkip').addEventListener('click', () => {
+    settingsOverlay.classList.remove('show');
+  });
+
+
+
+  function renderAgentList() {
+    const list = document.getElementById('agentList');
+    list.innerHTML = '';
+    const counts = usageCounts();
+    Object.keys(AGENTS).forEach(key => {
+      const a = AGENTS[key];
+      const card = document.createElement('div');
+      card.className = 'agent-card ' + a.color + (agentEnabled[key] ? '' : ' disabled');
+      card.id = 'agentCard-' + key;
+      const n = counts[key] || 0;
+      card.innerHTML = `
+        <div class="row">
+          <div class="avatar">${fruitAvatarSVG(profile.avatars[key])}</div>
+          <div>
+            <div class="name">${a.name}</div>
+            <div class="role">${key === 'action' ? 'Action specialist' : key === 'sensory' ? 'Sensory specialist' : 'Multiplayer specialist'}</div>
+          </div>
+          <label class="agent-toggle" title="${agentEnabled[key] ? 'On \u2014 click to turn off' : 'Off \u2014 click to turn on'}">
+            <input type="checkbox" data-agent="${key}" ${agentEnabled[key] ? 'checked' : ''}>
+            <span class="track"></span>
+            <span class="knob"></span>
+          </label>
+        </div>
+        <p class="blurb">${a.blurb}</p>
+        <div class="usage-count">${n > 0 ? 'Used in ' + n + ' saved game' + (n === 1 ? '' : 's') : 'Not used yet'}</div>
+      `;
+      list.appendChild(card);
+    });
+    list.querySelectorAll('.agent-toggle input').forEach(input => {
+      input.addEventListener('change', () => {
+        agentEnabled[input.dataset.agent] = input.checked;
+        renderAgentList();
+      });
+    });
+  }
+
+  function setAgentActive(key, active) {
+    const card = document.getElementById('agentCard-' + key);
+    if (card) card.classList.toggle('active', active);
+  }
+  function clearAllActive() {
+    Object.keys(AGENTS).forEach(k => setAgentActive(k, false));
+  }
+
+  // Recreating the iframe node itself (not just reassigning srcdoc on a
+  // reused one) avoids a real cross-browser quirk where a sandboxed iframe
+  // that's been re-navigated multiple times can fail to repaint correctly —
+  // it can go visibly blank/black on the second or later load even though
+  // the srcdoc content itself is correct.
+  function setGameFrame(code) {
+    const old = document.getElementById('gameFrame');
+    const fresh = document.createElement('iframe');
+    fresh.id = 'gameFrame';
+    fresh.setAttribute('sandbox', 'allow-scripts');
+    fresh.title = 'Generated game';
+    old.replaceWith(fresh);
+    fresh.srcdoc = code;
+  }
+
+  function addLogEntry(kind, tagLabel, text, detail) {
+    document.getElementById('logEmpty').style.display = 'none';
+    const log = document.getElementById('reasoningLog');
+    const div = document.createElement('div');
+    div.className = 'log-entry ' + kind;
+    let html = '<span class="tag">' + escapeHTML(tagLabel) + '</span>' + escapeHTML(text);
+    if (detail && detail.instruction) {
+      html += '<span class="trace-instruction"><span class="k">\u2192 INSTRUCTION</span>' + escapeHTML(detail.instruction) + '</span>';
+    }
+    if (detail && detail.answer) {
+      html += '<span class="trace-answer"><span class="k">\u2190 ANSWER</span>' + escapeHTML(detail.answer) + '</span>';
+    }
+    div.innerHTML = html;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function escapeHTML(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  const generateBtn = document.getElementById('generateBtn');
+  const genLoading = document.getElementById('genLoading');
+  const genErrorSlot = document.getElementById('genErrorSlot');
+  const resultArea = document.getElementById('resultArea');
+  let lastGeneratedCode = null;
+
+  function showLoading(text) {
+    genLoading.style.display = 'flex';
+    genLoading.className = 'loading-row';
+    genLoading.innerHTML = '<div class="spinner"></div><div>' + escapeHTML(text) + '</div>';
+  }
+  function hideLoading() { genLoading.style.display = 'none'; }
+
+  let isGenerating = false;
+
+  function setTriggersEnabled(enabled) {
+    generateBtn.disabled = !enabled;
+    document.querySelectorAll('.suggest-chip').forEach(c => { c.style.pointerEvents = enabled ? '' : 'none'; c.style.opacity = enabled ? '' : '0.4'; });
+    const regenBtn = document.getElementById('regenerateBtn');
+    if (regenBtn) regenBtn.disabled = !enabled;
+  }
+
+  async function runGeneration(desc) {
+    if (isGenerating) return; // a request is already in flight — ignore this one rather than race it
+    isGenerating = true;
+    setTriggersEnabled(false);
+    genErrorSlot.style.display = 'none';
+    resultArea.style.display = 'none';
+    clearAllActive();
+    showLoading('Orchestrator is reading your request\u2026');
+
+    const onProgress = (agentKey, text, detail) => {
+      if (agentKey === 'orchestrator') {
+        addLogEntry('orchestrator', 'ORCHESTRATOR', text, detail);
+      } else {
+        clearAllActive();
+        setAgentActive(agentKey, true);
+        addLogEntry(agentKey, AGENTS[agentKey].name.toUpperCase(), text, detail);
+        showLoading(AGENTS[agentKey].name + ' is working\u2026');
+      }
+    };
+
+    try {
+      const result = await generateGame(desc, onProgress);
+      lastGeneratedCode = result.code;
+
+      const meta = document.getElementById('resultMeta');
+      meta.innerHTML = result.route.map((r, i) =>
+        (i > 0 ? '<span class="route-arrow">\u2192</span>' : '') +
+        '<span class="route-chip ' + r + '">' + AGENTS[r].name + '</span>'
+      ).join('');
+
+      document.getElementById('multiplayerNote').style.display = result.route.includes('multi') ? 'block' : 'none';
+      setGameFrame(result.code);
+      resultArea.style.display = 'block';
+      if (result.llmFallbackNote) addLogEntry('orchestrator', 'ORCHESTRATOR', result.llmFallbackNote);
+      addLogEntry('orchestrator', 'ORCHESTRATOR', 'Game ready (' + (result.usedLLM ? 'live generation' : 'offline template') + ').');
+
+      saveToHistory({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), desc: desc, route: result.route, ts: Date.now(), code: result.code });
+      renderHistoryPanel();
+      renderAgentList();
+    } catch (err) {
+      genErrorSlot.textContent = err.message;
+      genErrorSlot.style.display = 'block';
+      addLogEntry('orchestrator', 'ORCHESTRATOR', 'Failed: ' + err.message);
+    } finally {
+      hideLoading();
+      clearAllActive();
+      setTriggersEnabled(true);
+      isGenerating = false;
+    }
+  }
+
+  generateBtn.addEventListener('click', () => {
+    const desc = document.getElementById('gamePrompt').value.trim();
+    if (!desc) {
+      genErrorSlot.textContent = 'Describe the game you want first.';
+      genErrorSlot.style.display = 'block';
+      return;
+    }
+    runGeneration(desc);
+  });
+
+  document.querySelectorAll('.suggest-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      if (isGenerating) return;
+      document.getElementById('gamePrompt').value = chip.dataset.q;
+      runGeneration(chip.dataset.q);
+    });
+  });
+
+  document.getElementById('regenerateBtn').addEventListener('click', () => {
+    if (isGenerating) return;
+    const desc = document.getElementById('gamePrompt').value.trim();
+    if (desc) runGeneration(desc);
+  });
+
+  document.getElementById('downloadGameBtn').addEventListener('click', () => {
+    if (!lastGeneratedCode) return;
+    const blob = new Blob([lastGeneratedCode], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'generated-game.html';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+})();
+</script>
+</body>
+</html>
